@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes</title>
+<style>
+    :root {
+        --bg: #0f0f12; --surface: #1a1a1f; --surface-hover: #222228;
+        --text: #e8e8ec; --text-secondary: #9ca3af;
+        --accent: #6366f1; --accent-glow: rgba(99, 102, 241, 0.15); --accent-2: #8b5cf6;
+        --border: rgba(255,255,255,0.06);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        background: var(--bg); color: var(--text); line-height: 1.7;
+        -webkit-font-smoothing: antialiased; min-height: 100vh;
+    }
+    .bg-glow { position: fixed; width: 500px; height: 500px; border-radius: 50%;
+        background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+        top: -150px; right: -150px; pointer-events: none; z-index: 0; }
+    .bg-glow-2 { position: fixed; width: 400px; height: 400px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(139, 92, 246, 0.08) 0%, transparent 70%);
+        bottom: -100px; left: -100px; pointer-events: none; z-index: 0; }
+    .container { max-width: 720px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+    .hero { padding: 80px 0 40px; }
+    .hero h1 { font-size: 2.2em; font-weight: 700;
+        background: linear-gradient(135deg, var(--text) 0%, var(--accent) 50%, var(--accent-2) 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+        margin-bottom: 12px; }
+    .hero p { color: var(--text-secondary); font-size: 1.05em; }
+    .back { display: inline-block; margin-top: 24px; color: var(--text-secondary);
+        text-decoration: none; font-size: 0.9em; transition: color 0.2s; }
+    .back:hover { color: var(--accent); }
+    .section-title { font-size: 1.1em; font-weight: 600; color: var(--text-secondary);
+        margin: 48px 0 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+        display: flex; align-items: center; gap: 10px; }
+    .section-title .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .section-title .count { font-size: 0.75em; font-weight: 400; opacity: 0.7; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; padding-bottom: 40px; }
+    .card { display: block; background: var(--surface); border: 1px solid var(--border);
+        border-radius: 12px; padding: 24px 28px; text-decoration: none; color: inherit;
+        transition: all 0.25s ease; position: relative; overflow: hidden; }
+    .card::before { content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%;
+        background: linear-gradient(180deg, var(--accent), var(--accent-2));
+        opacity: 0; transition: opacity 0.25s ease; }
+    .card:hover { background: var(--surface-hover); border-color: rgba(99, 102, 241, 0.2);
+        transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.3); }
+    .card:hover::before { opacity: 1; }
+    .card-title { font-size: 1.1em; font-weight: 600; color: var(--text);
+        margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+    .card-title .arrow { color: var(--accent); opacity: 0; transform: translateX(-4px);
+        transition: all 0.25s ease; font-size: 0.9em; }
+    .card:hover .card-title .arrow { opacity: 1; transform: translateX(0); }
+    .card-desc { color: var(--text-secondary); font-size: 0.9em; }
+    .tag { display: inline-block; font-size: 0.72em; padding: 2px 8px; border-radius: 6px;
+        background: rgba(99, 102, 241, 0.1); color: var(--accent); font-weight: 500; }
+    .cat-num { font-size: 0.72em; padding: 2px 8px; border-radius: 6px; font-weight: 500;
+        background: rgba(255,255,255,0.06); color: var(--text-secondary); }
+    .plain-list { list-style: none; padding-bottom: 40px; }
+    .plain-list li { padding: 14px 4px; border-bottom: 1px solid var(--border); }
+    .plain-list a { color: var(--text); text-decoration: none; font-weight: 500; }
+    .plain-list a:hover { color: var(--accent); }
+    .plain-list .note { color: var(--text-secondary); font-size: 0.85em; margin-left: 10px; }
+    .footer { padding: 30px 0; border-top: 1px solid var(--border); text-align: center;
+        color: var(--text-secondary); font-size: 0.82em; }
+    .footer a { color: var(--accent); text-decoration: none; }
+    @media (max-width: 600px) {
+        .hero { padding: 50px 0 30px; } .hero h1 { font-size: 1.6em; } .card { padding: 18px 22px; }
+    }
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+<div class="bg-glow-2"></div>
+
+<div class="container">
+    <div class="hero">
+        <h1>Notes</h1>
+        <p>技术学习笔记与深度解析 · 分类总览</p>
+    </div>
+    <div class="section-title"><span class="dot"></span> 分类导览</div>
+    <div class="grid">
+        <a class="card" href="agent/" style="--accent:#6366f1;--accent-2:#6366f1">
+            <div class="card-title"><span class="arrow">&rarr;</span> <span style="width:10px;height:10px;border-radius:50%;background:#6366f1;display:inline-block"></span> Agent 与多智能体 <span class="cat-num" data-unit="篇">52 篇</span></div>
+            <div class="card-desc">Agent 架构、多智能体协作、框架源码分析（Claude Code / Kimi / ADK）、A2A 协议、沙箱与 MCP 调研</div>
+        </a>
+        <a class="card" href="llm/" style="--accent:#8b5cf6;--accent-2:#8b5cf6">
+            <div class="card-title"><span class="arrow">&rarr;</span> <span style="width:10px;height:10px;border-radius:50%;background:#8b5cf6;display:inline-block"></span> LLM 模型与推理 <span class="cat-num" data-unit="篇">5 篇</span></div>
+            <div class="card-desc">注意力机制、MoE 架构、推理优化 — 模型侧技术解析</div>
+        </a>
+        <a class="card" href="embedded/" style="--accent:#f97316;--accent-2:#f97316">
+            <div class="card-title"><span class="arrow">&rarr;</span> <span style="width:10px;height:10px;border-radius:50%;background:#f97316;display:inline-block"></span> 嵌入式与硬件 <span class="cat-num" data-unit="篇">22 篇</span></div>
+            <div class="card-desc">ESP32 / M5StickS3 / STM32 / HiSpark 开发实录、语音唤醒、摄像头驱动、仿真与游戏引擎调研</div>
+        </a>
+        <a class="card" href="products/" style="--accent:#10b981;--accent-2:#10b981">
+            <div class="card-title"><span class="arrow">&rarr;</span> <span style="width:10px;height:10px;border-radius:50%;background:#10b981;display:inline-block"></span> 产品与项目方案 <span class="cat-num" data-unit="篇">11 篇</span></div>
+            <div class="card-desc">全栈产品方案 — 儿童语音玩具「回声 Echo」、Vibecoding 魔杖</div>
+        </a>
+        <a class="card" href="books/" style="--accent:#eab308;--accent-2:#eab308">
+            <div class="card-title"><span class="arrow">&rarr;</span> <span style="width:10px;height:10px;border-radius:50%;background:#eab308;display:inline-block"></span> 书籍精读 <span class="cat-num" data-unit="部">8 部</span></div>
+            <div class="card-desc">技术与跨领域书籍的章节精读与翻译，含 LaTeX 排版工程</div>
+        </a>
+        <a class="card" href="career/" style="--accent:#06b6d4;--accent-2:#06b6d4">
+            <div class="card-title"><span class="arrow">&rarr;</span> <span style="width:10px;height:10px;border-radius:50%;background:#06b6d4;display:inline-block"></span> 职业与学习 <span class="cat-num" data-unit="篇">3 篇</span></div>
+            <div class="card-desc">工程师职业发展、架构师学习路线图</div>
+        </a>
+        <a class="card" href="other/" style="--accent:#9ca3af;--accent-2:#9ca3af">
+            <div class="card-title"><span class="arrow">&rarr;</span> <span style="width:10px;height:10px;border-radius:50%;background:#9ca3af;display:inline-block"></span> 杂项 Other <span class="cat-num" data-unit="项">2 项</span></div>
+            <div class="card-desc">飞书文档导出、示意图等零散资料</div>
+        </a>
+    </div>
+    <div class="section-title"><span class="dot" style="background:#f97316"></span> 最新记录 <span class="count">(按最后修改时间自动排序)</span></div>
+    <div class="grid" id="latest-grid">
+        <a class="card" data-date="2026-10-23" href="llm/lip-reading-vsr-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 无音频视频读唇调研（视觉语音识别 VSR）</div>
+            <div class="card-desc"><span class="tag">2026-10-23 · 多模态</span> 只靠画面能看懂说了什么吗 — 英文 SOTA ~20% WER·中文 ~30% CER·小词表命令词 95%+ 可端侧；Auto-AVSR / AV-HuBERT 开源生态、中文数据集实勘；结题不立项留档</div>
+        </a>
+        <a class="card" data-date="2026-10-22" href="embedded/kws-sliding-window-demo.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 流式语音唤醒：滑动窗口原理交互动画</div>
+            <div class="card-desc"><span class="tag">2026-10-22 · 可交互动画</span> 波形→分帧→特征 FIFO→概率曲线四泳道时间对齐 · 可暂停/慢放/10ms 步进看窗口一格一格滑 · 判决四件套真实仿真：t≈2.2s 触发、噪声尖峰被连续 k 拍滤除</div>
+        </a>
+        <a class="card" data-date="2026-10-22" href="embedded/kws-sliding-window-explained.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 语音唤醒滑窗图解：9 帧静态画面看懂动态过程</div>
+            <div class="card-desc"><span class="tag">2026-10-22 · 静态图解</span> 同一时间轴 7 帧胶片：1 秒窗口逐帧右滑、FIFO 换血、概率过线到触发冷却 · 对照帧讲透「连续 k 拍」为何能滤噪声 · 三层滑窗标尺+判决状态机 · 与动画版数值同源</div>
+        </a>
+        <a class="card" data-date="2026-10-22" href="embedded/cactus-needle-mcu-port-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 把 Cactus（Needle/Whistle）塞进 STM32H743？引擎移植调研</div>
+            <div class="card-desc"><span class="tag">2026-10-22 · 移植调研</span> 引擎闭源 &lt;1MB×13 平台无裸机 Cortex-M · .cact 格式全开放+官方移植合同+needle-rs 起点 · H743 实测账一次调用 5~30s：炫技可以当大脑不行 · 零移植推 Luckfox Lyra/Radxa</div>
+        </a>
+        <a class="card" data-date="2026-10-20" href="embedded/ai-pcb-tools-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> AI 画 PCB 开源工具链调研：自带模型 + 可导 KiCad 的现实路线</div>
+            <div class="card-desc"><span class="tag">2026-10-20 · 工具调研</span> Flux/Protoflow/Quilter 出局理由（锁模型即商业护城河）· 主推组合链：circuit-synth（Python 直出原生 .kicad 工程）+ kicad-mcp-pro/kicad-happy（任何自带 Agent 经 MCP 操控 KiCad，1.5k★）+ freerouting 自动布线 + kicad-cli DRC 闭环 · tscircuit/atopile 备选 · 全 MIT 开源免费 · 边界诚实：AI 全自动布局开源界尚无等价物，AI 管原理图与审查、人管布局</div>
+        </a>
+        <a class="card" data-date="2026-10-20" href="embedded/imu-attitude-fusion-architecture-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> IMU 姿态融合工程指南：Madgwick、EKF 与场景化选型</div>
+            <div class="card-desc"><span class="tag">2026-10-20 · 架构选型</span> 串联 Madgwick→EKF 为何不划算（信息重复 / 延迟叠加 / Jensen 同源证明）· 单 ES-EKF / 快慢分工 / 并行监督 / 固定滞后四条路线 · 无人机 / 机器人 / 空鼠 / 手柄的 IMU·MCU·算法·延迟矩阵 · 延迟预算与落地检查清单 · GitHub 代码与论文链接</div>
+        </a>
+        <a class="card" data-date="2026-09-22" href="embedded/weact-esp32s3a-dev-setup.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> WeAct ESP32-S3-A 开发实录：从仓库考古到按键点灯</div>
+            <div class="card-desc"><span class="tag">2026-09-22 · 实板验证</span> WROOM-1 资料仓库全景 · 原理图 PDF 逆向出 USER=GPIO45 / RGB=GPIO48 · esptool 判型 N16R8 · CH343 COM 口烧录八连败根因（电脑→芯片单向大块数据损坏，方向×包大小分诊法）· 原生 USB 口 3 秒一把过 · 按键换色 Demo 全代码</div>
+        </a>
+        <a class="card" data-date="2026-09-22" href="embedded/esp-mosaico-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> ESP-Mosaico 调研：乐鑫 ESP32-S31 磁吸拼接开发套件</div>
+            <div class="card-desc"><span class="tag">2026-09-22 · 调研报告</span> 新芯片 S31 实勘（RISC-V 双核·Wi-Fi 6·PRELIMINARY v0.5）· CoreBoard+BaseBoard 硬件全景与引脚速查 · 双磁力计磁吸拼接 + EEPROM 模块槽 · esp-mosaico 组织四仓库（BSP 9 组件 17 例程/Vibe/Claw）· ¥379 淘宝限量 · 对讲机/AMOLED/语音玩具抄作业指南</div>
+        </a>
+    </div>
+
+    <div class="footer">托管于 <a href="https://github.com/APX103/note">GitHub - APX103/note</a></div>
+</div>
+
+<script>
+// 动态增强：fetch 各分类 index，重算分类计数并按 data-date 重建「最新记录」。
+// fetch 失败（file:// 等）时保留下方静态快照。
+(function () {
+    var cats = ["agent", "llm", "embedded", "products", "books", "career", "other"];
+    var pool = [], pending = cats.length;
+    cats.forEach(function (cat) {
+        fetch(cat + "/index.html").then(function (r) { return r.ok ? r.text() : null; })
+        .then(function (html) {
+            if (html) {
+                var doc = new DOMParser().parseFromString(html, "text/html");
+                var n = doc.querySelectorAll("a.card").length;
+                var badge = document.querySelector('a.card[href="' + cat + '/"] .cat-num');
+                if (badge && n) badge.textContent = n + " " + (badge.dataset.unit || "篇");
+                doc.querySelectorAll("a.card[data-date]").forEach(function (c) {
+                    var title = c.querySelector(".card-title");
+                    var desc = c.querySelector(".card-desc");
+                    var descTxt = desc ? [].filter.call(desc.childNodes, function (x) {
+                        return x.nodeType === 3; }).map(function (x) { return x.textContent; }).join("") : "";
+                    pool.push({
+                        d: c.dataset.date,
+                        t: title ? title.textContent.replace("→", "").trim() : "",
+                        desc: descTxt.trim(),
+                        href: cat + "/" + c.getAttribute("href")
+                    });
+                });
+            }
+        }).catch(function () {})
+        .then(function () { if (--pending === 0) render(); });
+    });
+    function esc(s) { var d = document.createElement("div"); d.textContent = s || ""; return d.innerHTML; }
+    function render() {
+        if (pool.length < 6) return; // 信息不足时保留静态快照
+        pool.sort(function (a, b) { return b.d.localeCompare(a.d); });
+        var grid = document.getElementById("latest-grid");
+        grid.innerHTML = pool.slice(0, 8).map(function (c) {
+            return '<a class="card" data-date="' + c.d + '" href="' + esc(c.href) + '">' +
+                '<div class="card-title"><span class="arrow">&rarr;</span> ' + esc(c.t) + '</div>' +
+                '<div class="card-desc"><span class="tag">' + esc(c.d) + '</span> ' + esc(c.desc) + '</div></a>';
+        }).join("");
+    }
+})();
+</script>
+</body>
+</html>

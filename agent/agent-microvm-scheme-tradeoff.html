@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="LLM Agent 应用的 microVM 方案评估：Core 进 VM + 后端适配器 + 能力桥架构的好坏盘点，Computer Use / 代码运行 / 命令行沙箱 / 命令行适配四维度，以及「一笔交易」总评。">
+<title>LLM Agent 应用的 microVM 方案评估：一笔交易</title>
+<style>
+  :root {
+    --bg: #0f0f12;
+    --surface: #1a1a1f;
+    --surface-hover: #222228;
+    --text: #e8e8ec;
+    --text-secondary: #9ca3af;
+    --accent: #818cf8;
+    --accent-2: #a78bfa;
+    --accent-soft: rgba(129, 140, 248, 0.12);
+    --border: rgba(255, 255, 255, 0.08);
+    --code-bg: #131316;
+    --success: #6ee7b7;
+    --warn: #fbbf24;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.8;
+    -webkit-font-smoothing: antialiased;
+  }
+  .bg-glow {
+    position: fixed;
+    width: 560px;
+    height: 560px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.14) 0%, transparent 70%);
+    top: -200px;
+    right: -200px;
+    pointer-events: none;
+  }
+  .container { max-width: 880px; margin: 0 auto; padding: 0 24px; position: relative; }
+  .hero { padding: 72px 0 36px; border-bottom: 1px solid var(--border); }
+  .eyebrow { color: var(--accent); font-size: 0.82em; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; }
+  h1 { margin: 12px 0 18px; font-size: 2.25em; line-height: 1.35; letter-spacing: -0.025em; }
+  .hero > p { max-width: 720px; color: var(--text-secondary); font-size: 1.08em; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 14px; }
+  .badge { padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); background: var(--surface); font-size: 0.78em; }
+  .meta { color: var(--text-secondary); font-size: 0.86em; }
+  main { padding: 36px 0 64px; }
+  section { scroll-margin-top: 24px; }
+  h2 { margin: 48px 0 18px; padding-bottom: 10px; border-bottom: 1px solid var(--border); font-size: 1.45em; line-height: 1.4; }
+  h3 { margin: 30px 0 12px; font-size: 1.12em; }
+  h4 { margin: 22px 0 10px; font-size: 1em; }
+  p { margin: 0 0 16px; }
+  ul, ol { margin: 12px 0 18px; padding-left: 24px; }
+  li { margin-bottom: 8px; }
+  strong { color: #f4f4f6; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.88em;
+    color: #d4d4d8;
+  }
+  pre {
+    margin: 18px 0 22px;
+    padding: 18px 20px;
+    overflow-x: auto;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    line-height: 1.6;
+  }
+  pre code { padding: 0; background: transparent; font-size: 0.84em; white-space: pre; }
+  .summary {
+    margin: 26px 0;
+    padding: 22px 24px;
+    background: linear-gradient(135deg, var(--accent-soft), rgba(167, 139, 250, 0.05));
+    border: 1px solid rgba(129, 140, 248, 0.25);
+    border-radius: 12px;
+  }
+  .summary h2 { margin: 0 0 12px; padding: 0; border: 0; color: var(--accent); font-size: 1.08em; }
+  .summary p:last-child, .summary ul:last-child { margin-bottom: 0; }
+  .big-idea { font-size: 1.12em; line-height: 1.75; }
+  .toc { padding: 16px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .toc strong { display: block; margin-bottom: 8px; }
+  .toc ol { margin: 0; columns: 2; column-gap: 36px; }
+  .toc li { break-inside: avoid; margin-bottom: 5px; font-size: 0.9em; }
+  .table-wrap { overflow-x: auto; margin: 20px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.93em; }
+  th, td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface); color: var(--text-secondary); font-weight: 600; }
+  td.good { color: var(--success); font-weight: 600; white-space: nowrap; }
+  td.bad { color: var(--bad); font-weight: 600; white-space: nowrap; }
+  .callout { margin: 20px 0; padding: 16px 20px; background: var(--surface); border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; }
+  .callout p:last-child { margin-bottom: 0; }
+  .warn { border-left-color: var(--warn); }
+  .warn .callout-title { color: var(--warn); font-weight: 650; }
+  .danger { border-left-color: var(--bad); }
+  .danger .callout-title { color: var(--bad); font-weight: 650; }
+  .stack { display: grid; gap: 10px; margin: 22px 0; }
+  .layer { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: center; padding: 16px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .layer-name { color: var(--accent); font-weight: 650; }
+  .layer p { margin: 0; color: var(--text-secondary); }
+  /* ⭐ 总评交易盒：本文视觉重心 */
+  .verdict {
+    margin: 30px 0;
+    padding: 30px 32px;
+    background: linear-gradient(135deg, rgba(129, 140, 248, 0.16), rgba(167, 139, 250, 0.08));
+    border: 1px solid rgba(129, 140, 248, 0.4);
+    border-radius: 16px;
+    box-shadow: 0 0 40px rgba(99, 102, 241, 0.12);
+  }
+  .verdict .verdict-tag { color: var(--accent); font-size: 0.8em; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+  .verdict .verdict-line {
+    margin: 14px 0 18px;
+    font-size: 1.22em;
+    line-height: 1.8;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .verdict .verdict-line .give { color: var(--bad); }
+  .verdict .verdict-line .get { color: var(--success); }
+  .verdict .verdict-arrow { text-align: center; color: var(--accent); font-size: 1.5em; margin: 4px 0 14px; }
+  .verdict p:last-child { margin-bottom: 0; }
+  .trade-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0 6px; }
+  .trade-side { padding: 14px 16px; background: rgba(0,0,0,0.18); border-radius: 10px; }
+  .trade-side h4 { margin: 0 0 8px; font-size: 0.92em; }
+  .trade-side ul { margin: 0; padding-left: 20px; font-size: 0.88em; }
+  .trade-side ul li { margin-bottom: 4px; }
+  .trade-give h4 { color: var(--bad); }
+  .trade-get h4 { color: var(--success); }
+  .footer { display: flex; justify-content: space-between; gap: 16px; padding: 26px 0 34px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 0.84em; }
+  @media (max-width: 680px) {
+    .hero { padding-top: 52px; }
+    h1 { font-size: 1.7em; }
+    h2 { font-size: 1.28em; }
+    .toc ol { columns: 1; }
+    .layer { grid-template-columns: 1fr; gap: 4px; }
+    .trade-grid { grid-template-columns: 1fr; }
+    .footer { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+<div class="container">
+  <header class="hero">
+    <div class="eyebrow">Agent Runtime · Architecture Review</div>
+    <h1>LLM Agent 应用的<br>microVM 方案评估：一笔交易</h1>
+    <p>「Core 进 VM + 后端适配器 + 能力桥」这套方案的好坏盘点：Computer Use、代码运行、命令行沙箱、命令行适配四个点名维度，加上安全、性能、分发、工程复杂度——最后收敛成一笔看得很清楚的交易。</p>
+    <div class="badges">
+      <span class="badge">架构评估</span>
+      <span class="badge">Computer Use</span>
+      <span class="badge">代码沙箱</span>
+      <span class="badge">三端适配</span>
+      <span class="badge">约 12 分钟</span>
+    </div>
+    <div class="meta">整理日期：2026-12-02 ｜ 基础知识见姊妹篇：<a href="microvm-landscape-and-principles.html">microVM 全景与原理</a> ｜ 评估基于目标架构的文档与代码结构，完成度以实测 L 级为准</div>
+  </header>
+
+  <main>
+    <div class="summary">
+      <h2>一句话定调</h2>
+      <p class="big-idea">这是「<strong>隔离优先、能力经桥</strong>」的重架构。它赢的本质是<strong>把跨平台差异和执行风险关进 VM 边界</strong>；输的本质是<strong>每开一条桥，就漏回一分风险和复杂度</strong>。</p>
+    </div>
+
+    <nav class="toc" aria-label="文章目录">
+      <strong>目录</strong>
+      <ol>
+        <li><a href="#scheme">方案形态</a></li>
+        <li><a href="#computer-use">维度一：Computer Use</a></li>
+        <li><a href="#code-exec">维度二：代码运行</a></li>
+        <li><a href="#cli-sandbox">维度三：命令行沙箱</a></li>
+        <li><a href="#cli-adapt">维度四：命令行适配</a></li>
+        <li><a href="#more">补充维度速览</a></li>
+        <li><a href="#verdict">⭐ 总评：一笔交易</a></li>
+        <li><a href="#actions">收敛建议与两条红线</a></li>
+      </ol>
+    </nav>
+
+    <section id="scheme">
+      <h2>1. 方案形态</h2>
+      <pre><code>产品（UI / web core）
+   │  窄协议（白名单，无宽 SDK）
+宿主侧：薄代理 + 系统能力桥 + VMM 后端适配器
+   ├── 默认档：mac = VZ 框架 / Win = WSL（绕开 entitlement、零迁移）
+   ├── 独立内核档：libkrun/HVF、WHP 原生包（显式 OPT_IN）
+   └── 非 VM 档：Seatbelt/bubblewrap（须显式允许）
+        │  VM 边界
+guest 侧：Linux + agent Core + Store（业务本体，写一次三端跑）</code></pre>
+      <p>配套工程纪律：网络默认拒绝、凭据与工具网络分权、guest 身份摘要绑定不匹配即拒、缺后端<strong>失败关闭</strong>不静默降级、选型结果 doctor 可解释、CleanupFacts 只报已证事实。能力桥统一走白名单目录（桌面/浏览器可一键全关），不塞 Bash、不走旁路。</p>
+    </section>
+
+    <section id="computer-use">
+      <h2>2. 维度一：Computer Use</h2>
+      <table class="table-wrap">
+        <tr><th style="width:60px">✅ 好</th><td><strong>权限收口干净</strong>：GUI 能力不塞 Bash、不走旁路，统一进「获准宿主能力目录」经桥调用，一个开关全关，缺 OS 权限 FailClosed。比「模型自己截图自己点鼠标」的野路子可控得多。</td></tr>
+        <tr><th style="width:60px">❌ 坏</th><td><strong>VM 吸收不了这层</strong>：Core 在 Linux guest 里看不到宿主桌面，截图/点击流全要过桥——延迟翻倍、数据面变宽；跨 OS 的 GUI 自动化适配（mac AX / Windows UIA / Linux atspi）一个都省不掉，这是 VM 边界外的硬成本。<strong>此维度上方案的价值是「管控」而非「增强」</strong>。</td></tr>
+      </table>
+    </section>
+
+    <section id="code-exec">
+      <h2>3. 维度二：代码运行</h2>
+      <table class="table-wrap">
+        <tr><th style="width:60px">✅ 好</th><td><strong>最强项</strong>：guest 里跑真实运行时、arch/ABI pin 跨宿主复用、依赖安装不污染宿主、<code>rm -rf</code> 只毁 VM、环境 pin + 身份摘要让评测可复现（bench 就是为此生的）。</td></tr>
+        <tr><th style="width:60px">❌ 坏</th><td><strong>双模是语义负担</strong>：代码「默认 host、显式 guest」——「到底在哪跑」变成产品要向用户解释的概念，host 模式本质无隔离；科学栈（原生 Python/Mach-O）guest 里不可用，走 vsock 桥 = 又一条合同；GPU/加速器基本无解。</td></tr>
+      </table>
+    </section>
+
+    <section id="cli-sandbox">
+      <h2>4. 维度三：命令行沙箱</h2>
+      <table class="table-wrap">
+        <tr><th style="width:60px">✅ 好</th><td>VM 档位是真·内核级隔离（独立内核），强于 Seatbelt/bubblewrap 档；网络默认拒绝在 VM 级做最干净；缺后端失败关闭杜绝静默降级。</td></tr>
+        <tr><th style="width:60px">❌ 坏</th><td><strong>结构性矛盾：最强的隔离资产没接到最危险的工具上</strong>。按当前接线，Bash 仅宿主 Bash——shell 在宿主裸跑，VM 隔离对它无效，只靠 os_sandbox 档兜底。VM 保护的是 Core 自身（Broker/Store），不是模型生成的 shell 命令。这是方案安全叙事里最大的裂缝。</td></tr>
+      </table>
+      <div class="callout danger">
+        <p class="callout-title">⚠️ 这是本评估最重要的一条</p>
+        <p>VM 的隔离承诺和 Bash 工具的宿主执行是<strong>结构性错位</strong>：用户听到的安全叙事是「agent 在 VM 里」，实际最危险的 shell 路径在 VM 外。这个 gap 文档自己承认了，但只要它存在，安全故事就讲不圆。</p>
+      </div>
+    </section>
+
+    <section id="cli-adapt">
+      <h2>5. 维度四：命令行适配</h2>
+      <table class="table-wrap">
+        <tr><th style="width:60px">✅ 好</th><td><strong>最大赢面</strong>：Core-in-VM 让模型永远只写一种 Linux 方言（Ubuntu 语义，正好是 LLM 训练分布的主场），消灭「每 OS 一份 Core 适配」（Win Named Pipe / mac UDS 双份维护）。宿主差异收敛进 <code>backend-*</code> 适配器——这就是「适配被运行时吸收」。</td></tr>
+        <tr><th style="width:60px">❌ 坏</th><td><strong>两个文件世界的映射是长期税</strong>：文件五工具 + Bash 实际操作宿主路径，VM 里 Core 的 Linux 路径要映射过去；Windows ACL vs POSIX 语义、WSL <code>/mnt/c</code> 性能都是坑；BSD vs GNU 工具差异对宿主 Bash 依然存在——<strong>方言统一的红利恰恰对 Bash 不成立</strong>（它没进 VM）。</td></tr>
+      </table>
+    </section>
+
+    <section id="more">
+      <h2>6. 补充维度速览</h2>
+      <div class="table-wrap">
+        <table>
+          <tr><th>维度</th><th>好</th><th>坏</th></tr>
+          <tr>
+            <td><strong>安全（提示注入/外泄）</strong></td>
+            <td>VM 挡住 agent 对宿主的破坏；egress 默认拒绝；凭据/认证与工具网络分权；guest 身份摘要绑定</td>
+            <td>模型读过的内容照样出 API；每条桥（Desktop/Browser/science/宿主 Bash）都是隔离承诺的稀释点，<strong>安全强度 = 桥的白名单纪律</strong>，而桥会越来越多</td>
+          </tr>
+          <tr>
+            <td><strong>性能/延迟</strong></td>
+            <td>常驻 VM + 长连接，单次工具调用 RTT 相对 LLM 推理秒级可忽略</td>
+            <td>VM 冷启动秒级（需预热池）；WSL 轨四层嵌套双重损耗；virtio-fs 元数据性能是大项目痛点；科学桥往返</td>
+          </tr>
+          <tr>
+            <td><strong>资源/分发</strong></td>
+            <td>预编译离线 bundle 方向正确；doctor 可解释后端选型</td>
+            <td>guest 镜像 GB 级、每任务 VM 内存；用户 BIOS 虚拟化开启率；macOS 公证 + entitlement、Windows 杀软误报/SmartScreen</td>
+          </tr>
+          <tr>
+            <td><strong>工程复杂度</strong></td>
+            <td>DDD 分层 + 窄协议合同边界清晰；后端可插拔可测</td>
+            <td>3 宿主 × N 驱动 × guest 镜像 × 桥合同 × 长验收矩阵；VM 内崩溃/桥断连/双端状态机的调试链路长</td>
+          </tr>
+          <tr>
+            <td><strong>上游依赖</strong></td>
+            <td>后端可替换设计（自持默认后端、libkrun 仅 OPT_IN）降低单点绑定</td>
+            <td>绑 libkrun/libkrunfw；WHP 上游仍 "upcoming" 而原生包已在用——<strong>私有先行分支 = 长期上游同步税 + 内核 CVE 跟进义务</strong></td>
+          </tr>
+          <tr>
+            <td><strong>可复现/多任务</strong></td>
+            <td>pin + 身份摘要 + 只报已证事实的回收语义；每任务单写隔离</td>
+            <td>镜像更新滚动（旧 guest 上会话怎么办）尚未进问题域</td>
+          </tr>
+        </table>
+      </div>
+    </section>
+
+    <section id="verdict">
+      <h2>7. ⭐ 总评：一笔交易</h2>
+      <p>所有维度的好坏最后收敛成一条可以拿来做决策的等式：</p>
+      <div class="verdict">
+        <div class="verdict-tag">The Trade — 方案的本质</div>
+        <div class="verdict-line">
+          <span class="give">用「冷启动 + 内存 + 镜像分发 + 桥接复杂度 + 上游同步税」</span>
+        </div>
+        <div class="verdict-arrow">⇄</div>
+        <div class="verdict-line">
+          <span class="get">换「一套 Linux 语义打三端 + 内核级安全边界 + 可复现评测环境」</span>
+        </div>
+        <div class="trade-grid">
+          <div class="trade-side trade-give">
+            <h4>付出（成本侧）</h4>
+            <ul>
+              <li>VM 冷启动与预热池</li>
+              <li>每任务内存 + GB 级镜像分发</li>
+              <li>每条桥的合同与白名单纪律</li>
+              <li>libkrun/内核 CVE 上游同步</li>
+              <li>双文件世界映射与验收矩阵</li>
+            </ul>
+          </div>
+          <div class="trade-side trade-get">
+            <h4>换回（收益侧）</h4>
+            <ul>
+              <li>模型只写一种 Linux 方言，三端行为一致</li>
+              <li>独立内核挡住 agent 对宿主的破坏</li>
+              <li>环境 pin → 评测与故障可复现</li>
+              <li>每任务单写隔离，跨任务不串味</li>
+              <li>后端可插拔，默认档/独立内核档分级</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <h3>什么时候这笔交易划算</h3>
+      <ul>
+        <li><strong>值得</strong>：产品主打 <em>开发/科学环境上的 agent</em>（写代码、跑程序、管文件）。此时代码运行的复现性与跨端一致性是核心价值，VM 是正资产。</li>
+        <li><strong>不划算</strong>：产品重心转向 <em>操作用户真实机器</em>（computer use 优先、驱动原生 app、系统自动化）。那时桥就是产品本体，VM 处处碍事——纯 os_sandbox 档或宿主直执行 + 细粒度权限会是更诚实的架构。</li>
+      </ul>
+
+      <h3>判断的试金石</h3>
+      <div class="callout">
+        <p>问一个问题就够：<strong>「用户付钱买的是隔离，还是能力？」</strong>买隔离（企业安全、无人值守、评测复现）→ 这套方案是对的；买能力（操作真实桌面、调用原生生态）→ 每一层 VM 都是在给自己上枷锁。</p>
+      </div>
+    </section>
+
+    <section id="actions">
+      <h2>8. 收敛建议与两条红线</h2>
+      <h3>最值得收敛的一件事</h3>
+      <p><strong>Bash 进 VM（或至少默认 os_sandbox 档）</strong>——让「最危险的工具」落进「最强的隔离资产」里。在它完成之前，整个方案的安全叙事对用户讲不圆。</p>
+      <h3>两条红线</h3>
+      <ol>
+        <li><strong>「驱动可用 ≠ 产品链切换」</strong>——对目标架构的一切评估（包括本文）都要用这条折价：落点以带自动化断言的实测（L4）和失败路径关闭（L5）为准，文档声明与状态表都只是提示。</li>
+        <li><strong>每次能力 admit，隔离承诺 −1</strong>——这个账值得产品侧显式维护（一张「能力目录 × 隔离稀释」清单），而不是散落在各 accept 脚本里。桥会越加越多，账不记就会忘。</li>
+      </ol>
+    </section>
+
+    <footer class="footer">
+      <div>整理自 2026-12 对内部 krun 运行时架构的评估讨论</div>
+      <div>基础：<a href="microvm-landscape-and-principles.html">← microVM 全景与原理</a></div>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,53 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Thumbnails
+._*
+
+# Files that might appear in the root of a volume
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Directories potentially created on remote AFP share
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+# Private local-only project drafts (keep out of the repo)
+wandlink/
+
+# ZCode 本地会话状态
+.zcode/
+
+# 自研唤醒词：虚拟环境与可再生的训练数据（README 有复现命令）
+embedded/magic-wand/wakenet/.venv/
+embedded/magic-wand/wakenet/data/
+
+# 编辑器/Agent 插件根目录标记
+.v2c/
+.video_agent/
+
+# luxo_mujoco: 本地训练产物与可再生资源
+luxo_mujoco/
+
+# pixar-lamp: 渲染中间帧(可由 mujoco_render.py 重新生成)
+embedded/pixar-lamp/mujoco/results/frames/
+**/__pycache__/
+
+# SDR-for-Engineers-book: 原书 PDF 下载件（ADI 官网可再下载，体积大不入库）与 LaTeX 构建产物
+books/SDR-for-Engineers-book/pdf/
+books/SDR-for-Engineers-book/build/
+
+# 大二进制与非 Obsidian 项目的编辑器状态：原件保留在 note-archive
+*.[pP][dD][fF]
+*.[gG][iI][fF]
+.obsidian/

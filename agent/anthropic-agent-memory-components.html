@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anthropic《The Components of Agent Memory》精读 — Agent 记忆的组件与做梦机制</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+            line-height: 1.7;
+            color: #e2e8f0;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(20px);
+            border-radius: 24px;
+            box-shadow: 0 25px 80px rgba(0,0,0,0.5);
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+        .header {
+            background: linear-gradient(135deg, #1e3a8a 0%, #4f46e5 50%, #7c3aed 100%);
+            color: white;
+            padding: 50px 40px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        .header::before {
+            content: '';
+            position: absolute;
+            top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, transparent 60%);
+            animation: pulse 6s ease-in-out infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.5; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+        .header h1 {
+            font-size: 2.2em;
+            margin-bottom: 12px;
+            position: relative;
+            z-index: 1;
+        }
+        .header .subtitle {
+            font-size: 1.1em;
+            opacity: 0.85;
+            position: relative;
+            z-index: 1;
+        }
+        .header .meta {
+            margin-top: 18px;
+            font-size: 0.85em;
+            opacity: 0.7;
+            position: relative;
+            z-index: 1;
+        }
+        .nav {
+            background: rgba(30, 41, 59, 0.9);
+            padding: 16px 40px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+        .nav a {
+            color: #94a3b8;
+            text-decoration: none;
+            padding: 8px 18px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            transition: all 0.3s ease;
+            border: 1px solid transparent;
+        }
+        .nav a:hover {
+            color: #e2e8f0;
+            background: rgba(79, 70, 229, 0.15);
+            border-color: rgba(79, 70, 229, 0.3);
+        }
+        .content { padding: 40px; }
+        .section {
+            margin-bottom: 48px;
+            padding-bottom: 32px;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        .section:last-child { border-bottom: none; }
+        h2 {
+            color: #818cf8;
+            font-size: 1.7em;
+            margin-bottom: 24px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid rgba(99, 102, 241, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        h2 .icon { font-size: 0.9em; }
+        h3 {
+            color: #a5b4fc;
+            font-size: 1.25em;
+            margin: 28px 0 16px;
+        }
+        h4 {
+            color: #c7d2fe;
+            font-size: 1.08em;
+            margin: 20px 0 10px;
+        }
+        p { margin-bottom: 14px; color: #cbd5e1; }
+        .highlight-box {
+            background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(124, 58, 237, 0.08));
+            border-left: 4px solid #6366f1;
+            padding: 20px 24px;
+            border-radius: 0 12px 12px 0;
+            margin: 20px 0;
+            font-size: 0.95em;
+        }
+        .highlight-box strong { color: #e0e7ff; }
+        .warn-box {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.05));
+            border-left: 4px solid #f59e0b;
+            padding: 20px 24px;
+            border-radius: 0 12px 12px 0;
+            margin: 20px 0;
+            font-size: 0.95em;
+        }
+        .warn-box strong { color: #fcd34d; }
+        .architecture-box {
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid rgba(99, 102, 241, 0.15);
+            border-radius: 16px;
+            padding: 28px;
+            margin: 24px 0;
+        }
+        .layer-card {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.6));
+            border: 1px solid rgba(99, 102, 241, 0.12);
+            border-radius: 12px;
+            padding: 24px;
+            margin: 16px 0;
+            transition: all 0.3s ease;
+        }
+        .layer-card:hover {
+            border-color: rgba(99, 102, 241, 0.3);
+            transform: translateX(4px);
+        }
+        .layer-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .layer-number {
+            width: 36px; height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.9em;
+            flex-shrink: 0;
+        }
+        .layer-title { font-size: 1.15em; font-weight: 600; color: #e0e7ff; }
+        .layer-meta {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .meta-tag {
+            font-size: 0.78em;
+            padding: 3px 10px;
+            border-radius: 20px;
+            background: rgba(99, 102, 241, 0.1);
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.15);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 0.92em;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        th {
+            background: linear-gradient(135deg, rgba(79, 70, 229, 0.2), rgba(124, 58, 237, 0.15));
+            color: #e0e7ff;
+            padding: 14px 16px;
+            text-align: left;
+            font-weight: 600;
+        }
+        td {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+            color: #cbd5e1;
+        }
+        tr:hover td { background: rgba(99, 102, 241, 0.04); }
+        code {
+            background: rgba(30, 41, 59, 0.8);
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-family: "SF Mono", Monaco, "Cascadia Code", monospace;
+            font-size: 0.88em;
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.1);
+        }
+        pre {
+            background: #0b1120;
+            padding: 20px;
+            border-radius: 12px;
+            overflow-x: auto;
+            margin: 16px 0;
+            border: 1px solid rgba(255,255,255,0.04);
+            font-size: 0.86em;
+            line-height: 1.6;
+        }
+        pre code {
+            background: transparent;
+            padding: 0;
+            border: none;
+            color: #94a3b8;
+        }
+        .code-comment { color: #64748b; }
+        .flow-diagram {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 16px;
+            padding: 28px;
+            margin: 24px 0;
+            font-family: "SF Mono", monospace;
+            font-size: 0.85em;
+            line-height: 1.8;
+            color: #94a3b8;
+            overflow-x: auto;
+            border: 1px solid rgba(99, 102, 241, 0.1);
+        }
+        .flow-diagram .box {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 8px;
+            margin: 4px;
+            font-weight: 600;
+        }
+        .flow-box { background: rgba(79, 70, 229, 0.15); border: 1px solid rgba(79, 70, 229, 0.3); color: #c7d2fe; }
+        .flow-data { background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); color: #6ee7b7; }
+        .flow-action { background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.25); color: #fcd34d; }
+        ul, ol { margin: 14px 0 14px 24px; color: #cbd5e1; }
+        li { margin-bottom: 8px; }
+        .tag {
+            display: inline-block;
+            font-size: 0.72em;
+            padding: 2px 10px;
+            border-radius: 20px;
+            background: rgba(16, 185, 129, 0.1);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.15);
+            margin-right: 6px;
+        }
+        .tag-warn {
+            background: rgba(245, 158, 11, 0.1);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.25);
+        }
+        .quote {
+            border-left: 4px solid rgba(139, 92, 246, 0.5);
+            background: rgba(139, 92, 246, 0.06);
+            padding: 18px 24px;
+            border-radius: 0 12px 12px 0;
+            margin: 20px 0;
+            font-style: italic;
+            color: #c7d2fe;
+        }
+        .quote .source {
+            display: block;
+            margin-top: 10px;
+            font-style: normal;
+            font-size: 0.85em;
+            color: #94a3b8;
+        }
+        a { color: #818cf8; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .footer-note {
+            text-align: center;
+            padding: 30px;
+            color: #64748b;
+            font-size: 0.85em;
+            border-top: 1px solid rgba(255,255,255,0.06);
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>Agent 记忆的组件与「做梦」机制</h1>
+        <div class="subtitle">Anthropic《The Components of Agent Memory》精读 — 记忆即预测 · 离线反思 · 层级晋升</div>
+        <div class="meta">原文：anthropic.com/research/components-of-agent-memory（2026-11-06 发布）· 本笔记 2026-11-15</div>
+    </div>
+    <div class="nav">
+        <a href="#tldr">TL;DR</a>
+        <a href="#def">定义与边界</a>
+        <a href="#hierarchy">隐式层级</a>
+        <a href="#salience">显著度判断</a>
+        <a href="#loop">学习闭环</a>
+        <a href="#dreaming">做梦机制</a>
+        <a href="#prompting">提示工程</a>
+        <a href="#takeaways">值得关注</a>
+        <a href="#open">开放问题</a>
+    </div>
+    <div class="content">
+
+        <div class="section" id="tldr">
+            <h2><span class="icon">⚡</span> TL;DR</h2>
+            <p>Anthropic 的工程团队在这篇文章里回答了一个所有做长周期 Agent 都会撞上的问题：<strong>Agent 应该如何决定「记住什么」？记下来的东西怎么保鲜、怎么纠错？</strong></p>
+            <div class="highlight-box">
+                <p><strong>核心论点：</strong>记忆的形成是「向前活、向后理解」的困境 —— Agent 必须在不知道未来任务是什么的情况下，实时判断什么值得记；解决思路是让模型在会话中只做轻量的<strong>显著度标记（salience）</strong>，把整理、纠错、建表征的重活留给交互间隙的离线反思，也就是所谓<strong>「做梦」（dreaming）</strong>。</p>
+            </div>
+            <p>全文四条主线：</p>
+            <ul>
+                <li><strong>记忆即预测</strong>：写一条记忆 = 预测「未来会用到它」。写规则是预测未来相关性，写下已验证事实是预测未来可信任复用。</li>
+                <li><strong>显著度判断能力随模型代际进化</strong>：旧模型倾向「什么都记」（413 个文件），新模型只记屏幕上读不到的东西（9 个文件），效果反而更好。</li>
+                <li><strong>做梦的五大功能</strong>：纠错、构建表征（wiki）、层级晋升、目标聚焦、补缺 —— 类比人类睡眠中的海马体重放与新皮层固化。</li>
+                <li><strong>提示策略反转</strong>：对前沿模型，告诉它记忆「是干什么的」，比规定「怎么记」效果好；处方式规则反而伤害强模型表现。</li>
+            </ul>
+        </div>
+
+        <div class="section" id="def">
+            <h2><span class="icon">🧭</span> 1. 定义与边界：什么不算 Agent 记忆</h2>
+            <p>文章先划地盘。Agent memory 的定义是：<strong>Claude 从经验中获得、跨会话保留、后续可以读取的知识</strong>。三个常被混为一谈的机制被明确排除：</p>
+            <table>
+                <tr><th>机制</th><th>是否属于 Agent 记忆</th><th>原因</th></tr>
+                <tr><td>权重更新（训练 / 微调）</td><td>❌</td><td>改变的是模型本身，不是运行时上下文</td></tr>
+                <tr><td>上下文内学习（in-context learning）</td><td>❌</td><td>只在单次会话内有效，不跨会话</td></tr>
+                <tr><td>压缩（compaction / 摘要替换旧轮次）</td><td>❌</td><td>是对历史的降采样，不是主动的知识捕获</td></tr>
+                <tr><td>跨会话的记忆笔记 / 记忆目录</td><td>✅</td><td>本文主题：以文件形式持久化、可检索的上下文</td></tr>
+            </table>
+            <div class="highlight-box">
+                <p><strong>为什么这个边界重要：</strong>compaction 是被动防御（上下文要爆了才压缩），memory 是主动投资（花 token 换未来收益）。两者在工程上经常被打包成同一个「上下文管理」模块，但设计逻辑完全相反 —— 一个是保真度换空间，一个是预测性筛选。这与本库 <a href="claude_code_context_compaction.html">Claude Code 上下文压缩机制分析</a> 里讨论的 compaction 是互补的两件事。</p>
+            </div>
+            <p>文章借克尔凯郭尔的话立框架：</p>
+            <div class="quote">
+                "Life can only be understood backward; but it must be lived forward."
+                <span class="source">— Kierkegaard，被文章用作 Agent 记忆困境的开场白</span>
+            </div>
+            <p>Agent 的处境比人更极端：会话结束即「死亡」，记忆是唯一能带走的遗产；而且它必须在<strong>不知道下一个任务是什么</strong>的情况下决定记什么。</p>
+        </div>
+
+        <div class="section" id="hierarchy">
+            <h2><span class="icon">🏗️</span> 2. 记忆的隐式层级</h2>
+            <p>文章没有沿用认知科学的「工作记忆 / 情景 / 语义 / 程序性」四分法，而是给出了一个工程视角的<strong>隐式层级</strong>——从上往下访问成本递增、容量递增：</p>
+            <div class="architecture-box">
+                <div class="layer-card">
+                    <div class="layer-header">
+                        <div class="layer-number">1</div>
+                        <div class="layer-title">注入层（Injected Context）</div>
+                    </div>
+                    <div class="layer-meta">
+                        <span class="meta-tag">每个会话都加载</span>
+                        <span class="meta-tag">最贵 · 必须最小</span>
+                    </div>
+                    <p>顶层小尺寸上下文，所有会话共享。类似 Claude Code 的 <code>CLAUDE.md</code> / <code>MEMORY.md</code> 头部。错误会扩散到所有会话，所以内容要经过验证。</p>
+                </div>
+                <div class="layer-card">
+                    <div class="layer-header">
+                        <div class="layer-number">2</div>
+                        <div class="layer-title">记忆笔记（Memory Notes）</div>
+                    </div>
+                    <div class="layer-meta">
+                        <span class="meta-tag">文件 / 目录</span>
+                        <span class="meta-tag">按需读取</span>
+                    </div>
+                    <p>会话中实时写下的显著事件与规则，存放在跨会话持久化的记忆目录里。</p>
+                </div>
+                <div class="layer-card">
+                    <div class="layer-header">
+                        <div class="layer-number">3</div>
+                        <div class="layer-title">表征层（Wikis）</div>
+                    </div>
+                    <div class="layer-meta">
+                        <span class="meta-tag">可导航的知识地图</span>
+                        <span class="meta-tag">做梦生成</span>
+                    </div>
+                    <p>互相链接的页面，由模型在离线阶段维护，作为原始资料之上的「地图」—— 降低检索成本，支持多文档综合。</p>
+                </div>
+                <div class="layer-card">
+                    <div class="layer-header">
+                        <div class="layer-number">4</div>
+                        <div class="layer-title">原始层（Transcripts / Logs）</div>
+                    </div>
+                    <div class="layer-meta">
+                        <span class="meta-tag">Ground Truth</span>
+                        <span class="meta-tag">只增不改</span>
+                    </div>
+                    <p>会话转录与日志，是上层一切记忆纠错的最终依据。记忆可以被改写，原始层不能。</p>
+                </div>
+            </div>
+            <p> dreaming 的工作之一就是在层级间搬运知识：把反复用到的细节「晋升」为注入层的小条目，把注入层里过时的细节「下放」回笔记层，<strong>并在原地留下链接</strong>。Claude Code 的 auto memory 只加载 <code>MEMORY.md</code> 的<strong>前 200 行或 25 KB</strong>，头部实际上充当一张索引 —— 这是一个「注入层必须极小」的直接工程证据。</p>
+        </div>
+
+        <div class="section" id="salience">
+            <h2><span class="icon">🎯</span> 3. 记忆即预测：显著度判断</h2>
+            <p><strong>「记忆，偶尔是一种预测。」</strong> 写下一条规则，是在预测未来会再次遇到类似情况；写下一条已验证的事实，是在预测未来可以直接信任而无需重查。既然是预测，就有好坏之分 —— 判断「什么值得记」的能力本身成为模型能力的一部分。</p>
+            <h3>Pokémon 实验：两种记忆哲学的对撞</h3>
+            <p>Anthropic 用玩 Pokémon 来测试模型的记忆策略（游戏状态可以随时从屏幕读出，所以「记屏幕上有的东西」是纯浪费）：</p>
+            <table>
+                <tr><th>模型</th><th>记忆行为</th><th>成绩</th></tr>
+                <tr>
+                    <td>Claude Sonnet 3.7</td>
+                    <td>写了 <strong>413 个文件、散布在 225 个文件夹</strong>，假设「一切都可能重要」，还要不断回头维护过时记录</td>
+                    <td>1 枚徽章</td>
+                </tr>
+                <tr>
+                    <td>Claude Fable 5</td>
+                    <td>只写了 <strong>9 个文件、2 个文件夹</strong>，外加一个全局 <code>global.md</code> 仪表盘；只存屏幕读不到的东西：策略、计划、<strong>经过测试的规则</strong>（比如多次抓捕失败后记下「改变投球时机」）</td>
+                    <td>4 枚徽章</td>
+                </tr>
+                <tr>
+                    <td>Claude Opus 5.5</td>
+                    <td>一个极小的笔记目录，只追踪「当前目标 + 下一步」</td>
+                    <td><strong>通关</strong></td>
+                </tr>
+            </table>
+            <div class="highlight-box">
+                <p><strong>这个对比值得反复品味：</strong>记 413 个文件不如记 9 个。旧模型的失败不是「记性差」，而是<strong>记忆策略错了</strong> —— 把「可从环境直接观测的状态」也搬进了记忆，导致记忆库变成需要持续维护的负担。新模型学会了只存「经验」而非「状态」。这对所有自建 Agent 记忆系统的人是当头一棒：<strong>你的 Agent 记下的东西里，有多少其实下次重新读一遍环境就能拿到？</strong></p>
+            </div>
+            <h3>形成机制</h3>
+            <p>会话中，Claude 对显著事件打标记或直接写入记忆目录 —— 文章类比了大脑中神经调质（如多巴胺、去甲肾上腺素）在情绪唤起时给记忆「盖章」的机制：不是所有输入都值得固化，只有被标记的才进入长期存储。</p>
+        </div>
+
+        <div class="section" id="loop">
+            <h2><span class="icon">🔁</span> 4. 学习闭环：谁真的在「从经验中学习」</h2>
+            <p>CL-Bench 1.0 基准考察的是完整的学习闭环：<strong>记录失败 → 提出理论 → 测试理论 → 固化已验证的规则 / 答案 / 陷阱警告</strong>。给各模型挂上同一个持久化记忆目录后，代际差异非常有意思：</p>
+            <table>
+                <tr><th>模型</th><th>闭环表现</th></tr>
+                <tr><td>Sonnet 4.6</td><td>只产出「未测试的猜测」，散落各文件 —— 有理论，无验证</td></tr>
+                <tr><td>Opus 4.7</td><td>能把笔记整合成单一参考文档，并区分「已确认 / 未确认」事实 —— 差最后一步验证</td></tr>
+                <tr><td>Sonnet 5</td><td>会在判分后标记确认答案、写错时写更正 —— 闭环意识出现</td></tr>
+                <tr><td><strong>Opus 5</strong></td><td><strong>第一个完整闭环</strong>：规则 + 每条规则的验证依据 + 历史答案 + 陷阱警告</td></tr>
+                <tr><td>Opus 5.5 / Sonnet 5.5</td><td>同样完成闭环，但记忆带来的相对提升反而变小（无记忆基线也变高了）</td></tr>
+            </table>
+            <p>最后一行是个重要信号：<strong>随着基座变强，外挂记忆的边际收益在收窄</strong>—— 这暗示记忆系统可能是能力补丁而非永久必需品，至少对单会话内推理来说是这样。但跨会话的场景（记忆是唯一跨会话载体）不受此影响。</p>
+        </div>
+
+        <div class="section" id="dreaming">
+            <h2><span class="icon">💤</span> 5. 做梦（Dreaming）：离线反思的五大功能</h2>
+            <p>文章最核心的工程贡献。灵感来自 Letta / UC Berkeley 的「sleep-time compute」研究：利用 Agent 不与人交互的空闲时段重整上下文。类比人类睡眠：海马体重放白天的经历，新皮层将其固化为长期知识。会话中的记忆标记对应「经历」，做梦对应「睡眠巩固」。</p>
+            <div class="flow-diagram">
+<span class="box flow-box">会话中：经历 + 显著度标记</span> → 写入 <span class="box flow-data">记忆目录</span> + <span class="box flow-data">原始 transcript</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓ 交互间隙<br>
+<span class="box flow-action">做梦：读 transcript（ground truth）</span> → 纠错 · 建 wiki · 层级搬运 · 聚焦目标 · 补缺<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+<span class="box flow-box">下个会话：注入层 + 可检索记忆</span>
+            </div>
+
+            <h3>5.1 纠错（Correcting Memory）</h3>
+            <p>记忆笔记会错，而错误记忆的代价可能远超没有记忆。文章给了一个完整的失败-修复案例：</p>
+            <ul>
+                <li>Claude 记了一条错误笔记：「宝可梦中心在月见山东侧」。</li>
+                <li>按笔记行动时它说「月见山在我身后」，标记「月见山 DONE」，然后从一个<strong>单向跳崖</strong>跌回之前的路线。</li>
+                <li>错误笔记未纠正时：它重复跌落三次，最后说 <em>"I'm going to stop rather than keep looping"</em>（我宁可停下也不再绕圈了），<strong>始终没到 Cerulean City</strong>。</li>
+                <li>做梦阶段拿原始 transcript 对照检查，纠正笔记后：直接穿山，顺利抵达。</li>
+            </ul>
+            <div class="highlight-box">
+                <p><strong>关键设计：transcript 是 ground truth，记忆是缓存。</strong> 做梦纠错的本质是「用不可变的一手记录校验可变的二手摘要」。任何记忆系统如果没有保留原始层、或没有周期性对照原始层的机制，错误就只能单调累积。</p>
+            </div>
+
+            <h3>5.2 构建表征（Wikis）</h3>
+            <p>在约 <strong>35 万个文件、4.2 亿 token</strong> 的 Stainless 代码语料上做检索问答（25 道题）：</p>
+            <table>
+                <tr><th>配置</th><th>得分</th><th>备注</th></tr>
+                <tr><td>纯 wiki（做梦 2 个会话后）</td><td>13%</td><td>初期 wiki 覆盖不足</td></tr>
+                <tr><td>纯 wiki（做梦 128 个会话后）</td><td>48%</td><td>表征随做梦扩展单调上升</td></tr>
+                <tr><td>纯搜索</td><td>53%</td><td>基线</td></tr>
+                <tr><td><strong>搜索 + wiki（wiki 增长后）</strong></td><td><strong>54% → 61%</strong></td><td>且每题省约 <strong>2 万 token</strong></td></tr>
+            </table>
+            <p>结论：wiki 不替代搜索，而是给搜索装上地图 —— 在「需要跨多文档综合」的任务上有净收益，同时大幅压缩单题 token 开销。</p>
+            <div class="warn-box">
+                <p><strong>两个反面教训（文章自己承认的）：</strong></p>
+                <ul>
+                    <li>当<strong>单文档搜索</strong>就够用时，wiki 没有带来任何收益 —— 为小语料建表征是白费做梦算力。</li>
+                    <li>有一个 wiki <strong>长得比原始文件还大</strong> —— 文章引博尔赫斯《论科学的精确性》自嘲：1:1 的地图不是地图，是负担。表征的价值来自压缩与导航，一旦失去压缩比就是纯负债。</li>
+                </ul>
+            </div>
+
+            <h3>5.3 层级晋升（Promotion）</h3>
+            <p>做梦可以把高频知识写成顶层注入层的小条目（本质是一种 context injection），也可以反向把细节下放、留链接。Claude Code 的实践：只加载 <code>MEMORY.md</code> 前 200 行 / 25 KB 当索引 —— 注入层是稀缺资源，官方文档也警告「指令文件越长，遵循度越差」。</p>
+
+            <h3>5.4 目标聚焦（Goal-Focused Memory）</h3>
+            <p>LAB 收购任务：多个 Agent 共享一张「合同条款表」，互相覆写，57 条事实只存活 <strong>41 条（72%）</strong>。让 Claude 用反思循环<strong>重写自己的任务指令</strong>——每个合同一个 Agent、条款「逐字引用」存独立页面——之后 <strong>57/57（100%）</strong>。</p>
+            <div class="highlight-box">
+                <p><strong>这是「记忆写指令」而非「指令管记忆」：</strong>Agent 的反思产物直接改写未来会话的 prompt，比任何外部硬编码的协调规则都有效。记忆系统的终点之一是自我改造工作流。</p>
+            </div>
+
+            <h3>5.5 补缺（Filling Gaps）</h3>
+            <p>第二轮做梦专门做维护：修复指向不存在页面的链接、补齐缺失页面（包括索引页）。表征的完整性本身也需要被巡检。</p>
+        </div>
+
+        <div class="section" id="prompting">
+            <h2><span class="icon">📝</span> 6. 提示工程：说「是什么」，别说「怎么做」</h2>
+            <p>如何向模型交代记忆系统？文章的结论是一个反直觉的分层规律：</p>
+            <table>
+                <tr><th>策略</th><th>对弱模型</th><th>对强模型</th></tr>
+                <tr><td><strong>解释记忆的用途</strong>（"记忆是为了在未来会话中复用经验"）</td><td>有帮助</td><td>✅ 最佳</td></tr>
+                <tr><td><strong>处方式规则</strong>（"只记录失败"、"必须每 N 轮总结一次"）</td><td>帮助最大</td><td>❌ 反而降低表现（伤害 Opus 5 / 4.7）</td></tr>
+                <tr><td>不提示</td><td>几乎不会自发用记忆</td><td>Sonnet 5 十次有九次主动读记忆</td></tr>
+            </table>
+            <ul>
+                <li>给 Sonnet 4.6 加「要读记忆、要测试理论」的 steering，基准分<strong>接近翻倍</strong>。</li>
+                <li>强模型已经内化了好的记忆策略，硬规则只会跟它自己的判断打架。</li>
+            </ul>
+            <div class="highlight-box">
+                <p><strong>与 Anthropic 自己的 skill 文件写法一脉相承：</strong>好的系统提示描述目标与语境（what &amp; why），坏的系统提示罗列机械流程（how）。这个规律在记忆场景下被定量验证了。</p>
+            </div>
+            <h3>上下文注入的三角约束</h3>
+            <p>往注入层塞记忆有三个同时成立的代价，决定了它必须极小：</p>
+            <ul>
+                <li><strong>token 成本</strong>：每个会话都要付；</li>
+                <li><strong>错误扩散</strong>：一条错笔记污染所有未来会话；</li>
+                <li><strong>注意力稀释</strong>：指令越长遵循度越低。</li>
+            </ul>
+        </div>
+
+        <div class="section" id="takeaways">
+            <h2><span class="icon">🔍</span> 7. 值得关注的点（个人解读）</h2>
+            <h3>7.1 「会话内轻标记 + 离线重整理」是可复制的架构模式</h3>
+            <p>不需要等模型进化，今天就能落地：会话内只做 append-only 的轻量笔记（便宜、不干扰主任务），把整理、去重、纠错、建索引全部挪到空闲时段的独立进程，且该进程必须以 transcript 为准绳。这与 Hermes 的三层记忆（见 <a href="hermes_memory_skill_analysis.html">Hermes 记忆系统分析</a>）和 Claude Code 的 <code>MEMORY.md</code> 索引 + 条目文件结构是同一思想的不同实现。</p>
+            <h3>7.2 「只存环境读不到的东西」是最实用的单条军规</h3>
+            <p>413 文件 vs 9 文件的对比可以浓缩成一句话：<strong>记「从经验中提炼且无法廉价重得」的知识，不记「状态」。</strong>状态类信息（当前进度、文件列表、可重新查询的事实）存了就是负债 —— 会过时、要维护、污染检索。检验一条记忆是否该存在，问一句：「下次能不能花 1 次工具调用重新拿到？」能，就别记。</p>
+            <h3>7.3 记忆治理（memory governance）是被低估的子问题</h3>
+            <p>文章结尾的开放问题其实都是治理问题：何时写（会话内开销 vs 做梦延迟）、保鲜节奏（校验算力 vs 内容时效）、错误累积防控（表征层的幻觉会自我强化）。类比数据库：大家都在谈 schema（层级结构），很少人谈 GC 与一致性校验。 dreaming 纠错 = 周期性对账，这个机制比任何花哨的检索都重要。</p>
+            <h3>7.4 社区冷思考：现实中的自动记忆还很粗糙</h3>
+            <p>Hacker News 讨论（189 分）里最有共鸣的两条泼冷水：</p>
+            <ul>
+                <li>「Claude Code 有时会自动生成（记忆文件），我大概删掉其中 95%。」—— 显著度判断在真实工程仓库里比 Pokémon 里难得多。</li>
+                <li>「我发现模型非常不擅长创造有用的记忆，或不擅长做任何增量式整理。」—— 印证了 CL-Bench 上代际差异：闭环能力是新的，且还不稳。</li>
+            </ul>
+            <p>把文章的乐观实验与这些真实体感放在一起看：<strong>记忆组件的「原理验证」已经完成，「产品化」还没有。</strong>多半需要一个专门负责记忆策略的子系统（甚至专门微调过的模型），而不是指望主模型顺手做好。</p>
+            <h3>7.5 与自己工作流的对照</h3>
+            <p>我自己维护的 agent 记忆（如 ZCode 的 <code>memory/</code> 目录：<code>MEMORY.md</code> 单行索引 + 每事实一文件）几乎是这篇文章的微缩实践：注入层（索引）极小、条目按需读、写入前先查重避免重复记忆 —— 与「层级 + 链接 + 治理」三原则完全同构。文章给出的可借鉴改进：给记忆加「验证状态」标记（Opus 4.7 的 confirmed/unconfirmed 区分），以及定期拿原始会话记录对账。</p>
+        </div>
+
+        <div class="section" id="open">
+            <h2><span class="icon">❓</span> 8. 开放问题（文章自留的）</h2>
+            <ul>
+                <li><strong>写入时机</strong>：会话内实时写（占当次上下文）vs 全部推迟到做梦（引入延迟与遗漏风险）？</li>
+                <li><strong>保鲜机制</strong>：对照 transcript 校验要花算力，校验节奏（每次做梦都全量？抽样？事件触发？）如何定？</li>
+                <li><strong>错误与幻觉的累积</strong>：表征层（wiki）由模型生成，天然可能带幻觉，且会在后续检索中被反复强化 —— 如何打断这个正反馈环？</li>
+            </ul>
+            <p>我的补充：跨 Agent 共享记忆（文章只给了 LAB 一个反例：共享表格互相覆写）几乎没有被系统性讨论 —— 多 Agent 记忆的隔离、权限与合并冲突，可能是下一篇。</p>
+        </div>
+
+        <div class="section">
+            <h2><span class="icon">🔗</span> 参考资料</h2>
+            <ul>
+                <li>原文：<a href="https://www.anthropic.com/research/components-of-agent-memory">The components of agent memory — Anthropic Engineering（2026-11-06）</a></li>
+                <li>Hacker News 讨论：<a href="https://news.ycombinator.com/item?id=50402212">The Components of Agent Memory（189 分）</a></li>
+                <li>第三方解读：<a href="https://clauding.de/en/posts/anthropic-agent-memory-dreaming">clauding.de — Anthropic Has Claude Dreaming（做梦机制视角）</a></li>
+                <li>本库关联：<a href="hermes_memory_skill_analysis.html">Hermes Agent 记忆系统与 Skill 机制</a> · <a href="claude_code_context_compaction.html">Claude Code 上下文压缩机制</a> · <a href="agent_skill_routing_research.html">Agent Skill 路由研究</a></li>
+            </ul>
+        </div>
+
+    </div>
+    <div class="footer-note">笔记 · 2026-11-15 · 基于原文两遍全文核对整理，实验数字以原文为准</div>
+</div>
+</body>
+</html>

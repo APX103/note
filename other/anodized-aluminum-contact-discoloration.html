@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="以 MacBook 等消费电子铝合金外壳为背景，调研阳极氧化层在胶黏剂与增塑剂接触后的染料迁移、化学褪色和局部腐蚀机理，并整理论文、Apple 专利与失效判别方法。">
+<title>铝合金阳极氧化层接触变色：染料迁移、胶黏剂与局部腐蚀</title>
+<style>
+    :root {
+        --bg: #f5f7fa; --surface: #ffffff; --surface-2: #eef2ff;
+        --text: #172033; --text-secondary: #4b5565;
+        --accent: #4338ca; --accent-2: #6d28d9; --cyan: #0e7490;
+        --green: #047857; --amber: #92400e; --red: #b91c1c;
+        --border: rgba(15,23,42,0.14); --code: rgba(67,56,202,0.07);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+    body {
+        margin: 0; background: var(--bg); color: var(--text); line-height: 1.85;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    .glow { position: fixed; width: 560px; height: 560px; top: -240px; right: -180px;
+        border-radius: 50%; pointer-events: none;
+        background: radial-gradient(circle, rgba(99,102,241,0.09), transparent 68%); }
+    .container { width: min(940px, calc(100% - 48px)); margin: 0 auto; position: relative; }
+    .hero { padding: 70px 0 36px; }
+    .eyebrow { color: var(--accent); font-size: 0.78rem; letter-spacing: 0.14em;
+        text-transform: uppercase; font-weight: 700; margin-bottom: 16px; }
+    h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.25; letter-spacing: -0.035em;
+        margin: 0 0 22px; max-width: 850px; }
+    .subtitle { color: var(--text-secondary); font-size: 1.08rem; max-width: 780px; margin: 0; }
+    .meta { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 24px;
+        color: var(--text-secondary); font-size: 0.83rem; }
+    .back { display: inline-block; margin-top: 24px; color: var(--text-secondary);
+        text-decoration: none; font-size: 0.9rem; }
+    .back:hover { color: var(--accent); }
+    .layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 46px; align-items: start; }
+    .toc { position: sticky; top: 28px; padding: 20px 0; border-top: 1px solid var(--border); }
+    .toc-title { font-size: 0.75rem; color: var(--text-secondary); letter-spacing: 0.12em; margin-bottom: 12px; }
+    .toc a { display: block; color: var(--text-secondary); text-decoration: none;
+        font-size: 0.82rem; line-height: 1.5; padding: 6px 0; }
+    .toc a:hover { color: var(--accent); }
+    main { min-width: 0; padding-bottom: 40px; }
+    section { padding-top: 42px; }
+    h2 { font-size: 1.55rem; line-height: 1.4; margin: 0 0 18px; letter-spacing: -0.015em; }
+    h3 { font-size: 1.08rem; margin: 30px 0 12px; color: #312e81; }
+    p { margin: 0 0 16px; }
+    ul, ol { padding-left: 1.4em; margin: 10px 0 20px; }
+    li { margin: 6px 0; }
+    strong { color: #111827; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    a:hover { color: #6d28d9; }
+    .lead { font-size: 1.1rem; color: #25324a; }
+    .summary { border: 1px solid #a5b4fc; border-radius: 16px;
+        background: linear-gradient(145deg, #eef2ff, #f5f3ff);
+        padding: 26px 28px; margin: 12px 0 28px; }
+    .summary p:last-child { margin-bottom: 0; }
+    .chain { color: #1e3a8a; font-size: 0.98rem; line-height: 1.8; margin: 14px 0; }
+    .note, .warning, .finding { border-left: 3px solid var(--accent); padding: 14px 18px;
+        background: var(--surface); margin: 20px 0; border-radius: 0 10px 10px 0; }
+    .warning { border-color: var(--amber); }
+    .finding { border-color: var(--green); }
+    .note p:last-child, .warning p:last-child, .finding p:last-child { margin-bottom: 0; }
+    .label { display: inline-block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em;
+        border-radius: 5px; padding: 1px 7px; vertical-align: 0.08em; margin-right: 5px; }
+    .label.confirmed { color: var(--green); background: #d1fae5; }
+    .label.inference { color: var(--amber); background: #fef3c7; }
+    .label.unknown { color: var(--red); background: #fee2e2; }
+    .cite { font-size: 0.72em; vertical-align: super; text-decoration: none; padding-left: 2px; }
+    .figure { margin: 24px 0; padding: 20px; background: var(--surface);
+        border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .figure svg { width: 100%; height: auto; display: block; }
+    figcaption { color: var(--text-secondary); font-size: 0.82rem; margin-top: 12px; line-height: 1.65; }
+    .formula { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+        padding: 16px 20px; margin: 16px 0; overflow-x: auto; color: #1e3a8a;
+        font-family: "SF Mono", SFMono-Regular, Consolas, "Liberation Mono", monospace;
+        font-size: 0.95rem; line-height: 1.8; }
+    .formula small { display: block; color: var(--text-secondary); font-family: inherit; }
+    .table-wrap { overflow-x: auto; margin: 18px 0 24px; border: 1px solid var(--border);
+        border-radius: 12px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.65; }
+    th, td { text-align: left; vertical-align: top; padding: 13px 15px;
+        border-bottom: 1px solid var(--border); }
+    th { color: #3730a3; background: #eef2ff; font-weight: 650; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    td { min-width: 110px; }
+    .steps { list-style: none; padding: 0; counter-reset: step; }
+    .steps li { counter-increment: step; position: relative; padding: 0 0 16px 48px; margin: 0; }
+    .steps li::before { content: counter(step); position: absolute; left: 0; top: 1px;
+        width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+        background: #e0e7ff; color: #3730a3; font-size: 0.8rem; font-weight: 700; }
+    .steps li:not(:last-child)::after { content: ""; position: absolute; left: 14px; top: 35px;
+        width: 1px; height: calc(100% - 34px); background: var(--border); }
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h3 { margin: 0 0 8px; font-size: 0.98rem; }
+    .card p { color: var(--text-secondary); font-size: 0.86rem; margin: 0; }
+    .refs { list-style: none; padding: 0; counter-reset: refs; }
+    .refs li { counter-increment: refs; position: relative; padding: 14px 0 14px 42px;
+        border-bottom: 1px solid var(--border); margin: 0; font-size: 0.86rem; }
+    .refs li::before { content: "[" counter(refs) "]"; position: absolute; left: 0;
+        color: var(--accent); font-variant-numeric: tabular-nums; }
+    .refs .ref-note { display: block; color: var(--text-secondary); margin-top: 5px; }
+    .refs a { overflow-wrap: anywhere; }
+    .footer { border-top: 1px solid var(--border); padding: 28px 0 36px;
+        color: var(--text-secondary); font-size: 0.82rem; }
+    .footer p { margin: 0 0 6px; }
+    @media (max-width: 760px) {
+        .container { width: min(100% - 32px, 680px); }
+        .hero { padding-top: 44px; }
+        h1 { font-size: 1.85rem; }
+        .layout { display: block; }
+        .toc { display: none; }
+        section { padding-top: 34px; }
+        .cards { grid-template-columns: 1fr; }
+        .summary { padding: 20px; }
+        th, td { padding: 11px 12px; }
+    }
+    @media print {
+        :root { --text: #111827; --text-secondary: #4b5563; --border: #d1d5db; }
+        body { background: #fff; color: #111827; font-size: 10.5pt; }
+        .glow, .toc, .back { display: none; }
+        .container { width: 100%; max-width: none; }
+        .layout { display: block; }
+        .hero { padding: 0 0 24px; }
+        h1, strong, h3 { color: #111827; }
+        .summary, .note, .warning, .finding, .card, .figure, .table-wrap, .formula {
+            background: #fff; break-inside: avoid; }
+        a { color: #3730a3; }
+        section { padding-top: 24px; }
+        .refs a::after { content: " (" attr(href) ")"; font-size: 0.8em; }
+    }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="container">
+    <header class="hero">
+        <div class="eyebrow">Materials failure note · 2026-12-07</div>
+        <h1>铝合金阳极氧化层接触变色</h1>
+        <p class="subtitle">染料迁移、胶黏剂/增塑剂萃取与局部腐蚀：以 MacBook 等消费电子铝合金外壳为背景的机理调研</p>
+        <div class="meta"><span>材料表面工程 · 失效分析</span><span>论文与公开专利证据</span><span>约 20 分钟</span></div>
+        <a class="back" href="index.html">&larr; 返回杂项</a>
+    </header>
+
+    <div class="layout">
+        <nav class="toc" aria-label="目录">
+            <div class="toc-title">目录</div>
+            <a href="#summary">结论摘要</a>
+            <a href="#structure">01 · 氧化层结构</a>
+            <a href="#extraction">02 · 染料迁移与萃取</a>
+            <a href="#adhesive">03 · 胶黏剂与增塑剂</a>
+            <a href="#corrosion">04 · 局部腐蚀</a>
+            <a href="#patents">05 · Apple 公开专利</a>
+            <a href="#case">06 · 当前现象判别</a>
+            <a href="#verification">07 · 实验验证方案</a>
+            <a href="#references">08 · 论文与资料</a>
+        </nav>
+
+        <main>
+            <section id="summary">
+                <h2>结论摘要</h2>
+                <div class="summary">
+                    <p class="lead"><strong>“增塑剂迁移”“染料萃取”和“铝腐蚀”是三个可以串联、但不能互相替代的过程。</strong></p>
+                    <div class="chain">封孔不足或氧化膜缺陷 → 胶中的低分子组分、水分或化学介质进入孔道 → 染料解吸扩散，或孔壁/染料发生化学变化 → 若电解质到达铝基体，才进一步发展为局部点蚀。</div>
+                    <p>中性、干燥的增塑剂迁移到外壳表面，<strong>既不必然意味着染料会被它溶解，也不足以单独构成持续的铝腐蚀条件</strong>。染料种类、胶的完整配方、封孔质量、水分和氯离子都必须纳入分析。</p>
+                </div>
+                <div class="warning">
+                    <p><strong>证据边界：</strong>本次检索没有找到“某代 MacBook 外壳＋某种胶黏剂/增塑剂”的直接公开失效分析论文。文中能够确认的是通用材料机理与 Apple 的相关专利；对具体外壳的病因判断仍属于待验证假设。专利披露的是可选方案，不等于量产配方。</p>
+                </div>
+                <div class="finding">
+                    <p><strong>针对目前观察到的“无残留、只变色、无明显凹凸”：</strong>宏观铝基体腐蚀的优先级下降，首先考虑孔内着色物损失或化学变色。可是，肉眼无凹凸并不能排除纳米级封孔层溶解或早期膜下腐蚀；无可见残留也不能排除微量染料已经进入胶中。</p>
+                </div>
+            </section>
+
+            <section id="structure">
+                <h2>01 · 有色阳极氧化层到底是什么结构</h2>
+                <p>以常见的硫酸阳极氧化为例，铝表面通过电化学转化生成多孔氧化铝。典型装饰膜为数微米厚，孔径为十纳米量级，具体尺寸随电解液、电压和温度而变。孔底与铝基体之间还存在很薄的致密阻挡层。<a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a></p>
+
+                <figure class="figure">
+                    <svg viewBox="0 0 820 360" role="img" aria-labelledby="layer-title layer-desc">
+                        <title id="layer-title">染色阳极氧化铝截面示意</title>
+                        <desc id="layer-desc">外界之下依次为封孔层、多孔氧化铝、致密阻挡层和铝合金基体，染料吸附在孔壁。</desc>
+                        <defs>
+                            <linearGradient id="oxide" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0" stop-color="#e5e7eb"/><stop offset="1" stop-color="#cbd5e1"/>
+                            </linearGradient>
+                            <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="0" stop-color="#606574"/><stop offset="0.5" stop-color="#a1a8b8"/><stop offset="1" stop-color="#5b6070"/>
+                            </linearGradient>
+                        </defs>
+                        <text x="40" y="38" fill="#4b5565" font-size="16">外界：水、离子、胶中的低分子组分</text>
+                        <path d="M690 45 C710 70 715 92 705 115" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="5 5"/>
+                        <path d="M700 108 L705 118 L711 107" fill="none" stroke="#b45309" stroke-width="2"/>
+                        <rect x="100" y="62" width="580" height="40" rx="8" fill="#c7d2fe"/>
+                        <text x="112" y="88" fill="#312e81" font-size="15">封孔产物：AlOOH / Al(OH)₃ / 金属盐沉积物</text>
+                        <rect x="100" y="104" width="580" height="150" fill="url(#oxide)"/>
+                        <g fill="#ffffff" stroke="#4f46e5" stroke-width="1.5">
+                            <rect x="180" y="105" width="30" height="148" rx="14"/>
+                            <rect x="300" y="105" width="30" height="148" rx="14"/>
+                            <rect x="420" y="105" width="30" height="148" rx="14"/>
+                            <rect x="540" y="105" width="30" height="148" rx="14"/>
+                        </g>
+                        <g fill="#0e7490">
+                            <circle cx="185" cy="135" r="4"/><circle cx="205" cy="155" r="4"/><circle cx="185" cy="190" r="4"/><circle cx="205" cy="220" r="4"/>
+                            <circle cx="305" cy="145" r="4"/><circle cx="325" cy="175" r="4"/><circle cx="305" cy="210" r="4"/>
+                            <circle cx="425" cy="132" r="4"/><circle cx="445" cy="165" r="4"/><circle cx="425" cy="205" r="4"/>
+                            <circle cx="545" cy="150" r="4"/><circle cx="565" cy="190" r="4"/><circle cx="545" cy="225" r="4"/>
+                        </g>
+                        <text x="704" y="156" fill="#0e7490" font-size="15">染料吸附</text>
+                        <text x="704" y="176" fill="#0e7490" font-size="15">在孔壁</text>
+                        <path d="M695 174 L575 186" stroke="#0e7490" stroke-width="1.5"/>
+                        <text x="112" y="137" fill="#4b5565" font-size="14">多孔氧化铝</text>
+                        <rect x="100" y="256" width="580" height="18" fill="#8b5cf6"/>
+                        <text x="112" y="270" fill="#ffffff" font-size="12">致密阻挡层</text>
+                        <rect x="100" y="276" width="580" height="54" fill="url(#metal)"/>
+                        <text x="112" y="309" fill="#111827" font-size="16" font-weight="600">铝合金基体</text>
+                    </svg>
+                    <figcaption>示意图，不按比例。封孔并非把整个氧化层变成无孔玻璃，而是通过水合、溶解—沉淀等过程缩小孔口、部分填孔，并提高物质进出孔道的阻力。</figcaption>
+                </figure>
+
+                <h3>染料不是简单“装在孔里”</h3>
+                <p>有机染料进入孔道后，可通过静电作用、表面配位和氢键等机制吸附在氧化铝孔壁。很多铝阳极氧化染料是水溶性的阴离子型染料；文献实验中有铬络合偶氮染料等例子。<strong>不能由此推断 MacBook 使用了同一种染料。</strong><a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-3">[3]</a></p>
+                <p>染色后需要封孔。热水封孔可用下式作简化表示：</p>
+                <div class="formula">Al₂O₃ + H₂O → 2 AlOOH<small>生成勃姆石等水合氧化物，伴随孔口收缩和部分填充；镍盐封孔还会形成含镍沉积物。</small></div>
+                <p>Cartigny 等人的实验中，热水与镍盐封孔形成了表面水合氧化物层，使孔道离子扩散阻力提高约一个数量级。相反，硅酸盐处理在其特定条件下造成橙色染料明显解吸。<strong>这说明染料确实能够重新释放，而且并非只有“有机溶剂萃取”一种路线。</strong><a class="cite" href="#ref-1">[1]</a></p>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>着色方式</th><th>孔内主要物质</th><th>对本文机制的影响</th></tr></thead>
+                        <tbody>
+                            <tr><td>有机吸附染色</td><td>吸附于孔壁的有机或金属络合染料</td><td>最适用“解吸—溶解—扩散”的萃取模型，也可能发生 pH 诱导的变色或褪色。</td></tr>
+                            <tr><td>无机染色</td><td>孔内生成的有色无机化合物</td><td>不能照搬有机染料的溶解度，但仍可能因化学反应或氧化膜溶解而失色。</td></tr>
+                            <tr><td>电解着色</td><td>孔底电沉积的金属/金属化合物颗粒</td><td>通常更耐有机溶剂萃取，但不等于免疫于膜层溶解和基体腐蚀。</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="extraction">
+                <h2>02 · 染料迁移与“萃取”怎样发生</h2>
+                <p>真正的接触萃取至少需要三个条件，而不是简单地把胶贴到铝表面：</p>
+                <ol class="steps">
+                    <li><strong>存在通道。</strong>封孔不完整、局部磨损、划伤或微裂纹，使接触介质能够到达含染料的孔道。</li>
+                    <li><strong>存在接收相。</strong>胶黏剂中的某种液相或低分子组分能够溶解、分散或结合染料。</li>
+                    <li><strong>存在驱动力和足够时间。</strong>染料在胶中的化学势更低，就会从孔壁解吸并扩散进入胶层。</li>
+                </ol>
+                <p>扩散可用 Fick 定律作直观描述：</p>
+                <div class="formula">J = −D<sub>eff</sub> ∇C<small>J 为扩散通量，D<sub>eff</sub> 为有效扩散系数，C 为可迁移染料浓度。封孔会显著降低有效传输能力。</small></div>
+                <p>温度升高、孔道更开放和接触时间延长通常会加快迁移。紧密接触还会限制交换与挥发，于是形成与脚垫、胶带或保护壳相对应的接触印迹。</p>
+                <div class="note">
+                    <p><strong>大分子主体不是主要嫌疑人。</strong>已交联的胶黏剂网络通常难以进入纳米孔。更容易迁移的是残余溶剂、单体、低聚物、增塑剂、表面活性剂、固化副产物，以及胶层吸收的水分、汗液和清洁剂。</p>
+                </div>
+                <h3>颜色消失不一定等于完整染料分子被搬走</h3>
+                <div class="cards">
+                    <div class="card"><h3>解吸—迁移</h3><p>染料从孔壁释放并进入胶中。外壳颜色减淡，胶的提取液中应有可能检测到对应染料。</p></div>
+                    <div class="card"><h3>染料化学降解</h3><p>局部 pH、氧化还原或络合作用破坏发色结构。颜色消失或偏移，但胶中不一定存在完整染料。</p></div>
+                    <div class="card"><h3>氧化膜溶解</h3><p>孔壁与封孔层流失，染料随结构破坏而消失。可能尚无可见凹坑，但截面与形貌应能提供证据。</p></div>
+                    <div class="card"><h3>表面沾污或光学变化</h3><p>迁移物形成肉眼难辨的薄膜，或极表层折射率、粗糙度改变，使颜色与光泽发生变化。</p></div>
+                </div>
+            </section>
+
+            <section id="adhesive">
+                <h2>03 · 为什么不能直接归咎于增塑剂</h2>
+                <p>外加增塑剂通常不是靠共价键永久固定在聚合物中的，确实可能随时间向表面迁移，并在紧密接触时转移到另一种材料。PVC 老化研究中可以观察到增塑剂迁移、表面发黏和黄变同时发生。<a class="cite" href="#ref-7">[7]</a></p>
+                <p>但是，<strong>“胶里检出了增塑剂”与“增塑剂萃取了染料”之间缺少关键一环：分配与解吸证据。</strong></p>
+                <ul>
+                    <li>邻苯二甲酸酯等常见酯类增塑剂通常偏疏水；</li>
+                    <li>很多阳极氧化染料是水溶性的、带离子基团的染料；</li>
+                    <li>良好封孔的阳极氧化层通常具有较好的有机溶剂耐受性。<a class="cite" href="#ref-8">[8]</a></li>
+                </ul>
+                <p>因此，应把“增塑剂造成接触变色”写成<strong>待验证假设</strong>，而不是已知结论。真正具有溶解或促解吸能力的，也可能是胶中的另一种低分子组分、水分、表面活性剂或酸碱残留。</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>胶/塑料中的因素</th><th>可能作用</th><th>能否单独证明病因</th></tr></thead>
+                        <tbody>
+                            <tr><td>增塑剂</td><td>迁移到界面；对特定染料可能形成接收相</td><td>不能。还需证明染料在其中分配并从孔壁解吸。</td></tr>
+                            <tr><td>残余溶剂、单体、低聚物</td><td>润湿孔口、改变染料吸附平衡</td><td>不能。需要配方与实际暴露浓度。</td></tr>
+                            <tr><td>表面活性剂</td><td>改变润湿、分散及染料吸附行为</td><td>不能。需要对照试验。</td></tr>
+                            <tr><td>酸性/碱性残留或老化产物</td><td>改变染料结构，促进氧化铝溶解</td><td>可支持化学侵蚀路径，但仍需局部 pH 和膜层证据。</td></tr>
+                            <tr><td>水、汗液、氯离子</td><td>提供离子传输与电化学腐蚀环境</td><td>是腐蚀的重要条件，但点蚀仍需局部膜破坏等条件。</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>铝阳极氧化行业的胶黏剂选择指南也指出，未封孔表面虽可能增强机械嵌合与粘接，却会增加孔外区域的染料褪色风险；实际选材仍需针对环境做实验。<a class="cite" href="#ref-9">[9]</a></p>
+            </section>
+
+            <section id="corrosion">
+                <h2>04 · 局部腐蚀的两条主要路径</h2>
+                <h3>路径 A：氧化膜的化学溶解</h3>
+                <p>氧化铝具有两性。强酸、强碱以及某些能强烈络合铝离子的配体，都可能促进氧化膜溶解。潜在来源包括酸性固化副产物、未反应酸性单体、碱性添加物、材料老化产物及清洁剂。</p>
+                <p>实际侵蚀性不能只看“酸”这个名称，还取决于浓度、温度、水量与阴离子的络合能力。例如柠檬酸根、草酸根和醋酸根与铝表面的作用并不等价。<a class="cite" href="#ref-2">[2]</a></p>
+                <p>膜层局部溶解后，封孔屏障失效，孔壁和染料流失，表面可能失光、发白或斑驳；继续发展才会暴露铝合金基体。</p>
+
+                <h3>路径 B：氯离子参与的点蚀</h3>
+                <p>若胶垫下面同时存在水分和氯离子，例如汗液、盐雾或清洁剂残留，就可能形成局部电化学腐蚀。典型反应为：</p>
+                <div class="formula">
+                    阳极：Al → Al³⁺ + 3e⁻<br>
+                    阴极：O₂ + 2 H₂O + 4e⁻ → 4 OH⁻<br>
+                    水解：Al³⁺ + 3 H₂O → Al(OH)₃ + 3 H⁺
+                </div>
+                <p>铝离子水解使蚀坑内部酸化，氯离子向局部迁移以维持电中性，从而形成自维持的点蚀环境。胶垫、标签和胶带又会造成水分难蒸发、盐分浓缩、边缘氧浓度差等闭塞条件。</p>
+                <p>Natishan 等总结了氯离子吸附、进入氧化膜和局部膜破坏的证据；Szklarska-Smialowska 的综述进一步讨论了铝点蚀、蚀坑化学及金属间化合物颗粒的影响。<a class="cite" href="#ref-4">[4]</a><a class="cite" href="#ref-5">[5]</a>近期试验也显示，膜厚、封孔状态和裂纹等缺陷会显著影响阳极氧化膜的腐蚀演化。<a class="cite" href="#ref-6">[6]</a></p>
+                <div class="warning">
+                    <p><strong>必要限定：</strong>干燥增塑剂本身不是完整的腐蚀电池。持续电化学腐蚀需要离子传导路径及对应的阴极反应；“有塑料接触”本身不是充分条件。</p>
+                </div>
+            </section>
+
+            <section id="patents">
+                <h2>05 · Apple 公开专利提供了哪些证据</h2>
+                <p>以下专利与消费电子金属外壳直接相关，但只能证明 Apple 研究或披露过这些技术路线，<strong>不能反推某代 MacBook 的实际染料、封孔剂、膜厚或供应商配方</strong>。</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>专利</th><th>公开内容</th><th>与本问题的关系</th></tr></thead>
+                        <tbody>
+                            <tr>
+                                <td><a href="https://patents.google.com/patent/US11751349B2/en">US11751349B2</a><br>哑光黑色阳极氧化件</td>
+                                <td>明确提到便携电子设备外壳；孔内着色物可为染料颜料或电沉积金属；水热封孔形成勃姆石/拜耳石并缩小孔口，也列出醋酸锌方案。</td>
+                                <td>证明 Apple 至少研究过“孔内着色＋封孔锁色”的外壳体系；着色物仍有多种备选。</td>
+                            </tr>
+                            <tr>
+                                <td><a href="https://patents.google.com/patent/US10760176B2/en">US10760176B2</a><br>降低镍浸出率</td>
+                                <td>针对醋酸镍封孔膜，指出少量水分也可能使部分镍缓慢浸出，并提出后处理。</td>
+                                <td>说明封孔不等于所有可溶物绝对零迁移；研究对象是镍，不是染料。</td>
+                            </tr>
+                            <tr>
+                                <td><a href="https://patents.google.com/patent/US10174436B2/en">US10174436B2</a><br>增强腐蚀防护</td>
+                                <td>指出内应力、加工和边角几何会产生裂纹；贯穿裂纹会成为水和腐蚀介质到达基体的通道。</td>
+                                <td>支持“缺陷—介质进入—基体腐蚀”的失效路径。</td>
+                            </tr>
+                            <tr>
+                                <td><a href="https://patents.google.com/patent/US20110056836A1/en">US20110056836A1</a><br>阳极氧化及抛光</td>
+                                <td>披露金属电子产品的氧化、染色及后续抛光组合。</td>
+                                <td>提示外观层未必只是基础三步工艺，后续加工也可能改变表层状态。</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>华为、小米等品牌也可用同一物理框架分析，但“都是阳极氧化上色”不代表着色物相同。只有先区分有机吸附染色、无机染色或电解着色，才能选择合适的迁移与腐蚀模型。</p>
+            </section>
+
+            <section id="case">
+                <h2>06 · 对当前现象的判别：无残留、只变色、无明显凹凸</h2>
+                <p><span class="label inference">当前推断</span>这组观察<strong>不像已经充分发展的典型腐蚀坑</strong>，更像孔内染料损失、染料结构变化，或极表层氧化膜的轻微化学/光学改变。</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>颜色表现</th><th>更优先考虑的机制</th><th>需要注意</th></tr></thead>
+                        <tbody>
+                            <tr><td>变浅、发白、局部褪色</td><td>染料解吸并迁移；染料化学降解</td><td>单纯萃取通常主要造成颜色减淡。</td></tr>
+                            <tr><td>变深、发黄、偏红或偏蓝</td><td>染料吸收光谱改变；极薄表面膜或光学变化</td><td>不能简单称为“染料被萃走”。</td></tr>
+                            <tr><td>灰蒙、彩虹色或光泽改变</td><td>极表层水合氧化物、折射率或微粗糙度变化</td><td>无可见残留不等于没有纳米级表面膜。</td></tr>
+                            <tr><td>严格沿胶垫/保护壳接触轮廓变色</td><td>接触诱发的解吸、迁移或局部化学反应</td><td>轮廓对应关系是重要线索，但不是化学证据。</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>“无凹凸”能排除什么，不能排除什么</h3>
+                <ul>
+                    <li><strong>能降低可能性：</strong>已经产生明显铝溶解、腐蚀产物堆积和蚀坑的宏观基体腐蚀。</li>
+                    <li><strong>不能排除：</strong>几十纳米封孔层或少量孔壁溶解、局部膜下早期腐蚀。</li>
+                    <li><strong>原因：</strong>颜色对孔内极少量着色物变化很敏感，而这种深度通常无法通过触摸或肉眼可靠识别。</li>
+                </ul>
+                <h3>“无残留”也不能证明没有迁移</h3>
+                <p>微量染料进入胶中未必足以把整块胶染上肉眼可见的颜色；增塑剂或其他有机物也可能形成不可见薄膜。反过来，即使胶里检出增塑剂，也只证明该组分可迁移，不能证明它就是染料变色的原因。</p>
+                <div class="finding">
+                    <p><strong>当前最稳妥的表述：</strong>表面基本保持完整，但孔内着色物损失/变色，或极表层氧化膜发生轻微化学侵蚀；尚无明显铝基体腐蚀证据。是否由增塑剂萃取造成，仍需在胶中检出对应染料或完成分配对照实验。</p>
+                </div>
+            </section>
+
+            <section id="verification">
+                <h2>07 · 怎样用实验把机制区分开</h2>
+                <h3>第一级：先做非破坏或微区检测</h3>
+                <ol>
+                    <li><strong>记录接触区与正常区：</strong>固定光源拍照，测量 L*a*b* 色差、可见反射光谱和光泽，而不只比较照片颜色。</li>
+                    <li><strong>分析接触过的胶：</strong>用适当溶剂提取后做 UV-Vis 或 LC-MS。即使无肉眼染色，也可能检出微量染料；这是支持萃取的强证据。</li>
+                    <li><strong>分析表面有机物：</strong>微区 FTIR、GC-MS 或 ToF-SIMS 可区分增塑剂、表面活性剂和其他迁移物。只检出增塑剂仍不足以定论。</li>
+                    <li><strong>测量微形貌：</strong>白光干涉或激光共聚焦比较接触区与正常区高度差。若没有微米/亚微米级蚀坑，可进一步降低明显腐蚀的可能性。</li>
+                </ol>
+
+                <h3>第二级：需要截面或破坏性分析时</h3>
+                <ul>
+                    <li><strong>截面 SEM/TEM：</strong>区分孔内着色物减少、封孔层变薄、孔壁溶解和蚀坑进入基体。</li>
+                    <li><strong>EDS 元素分布：</strong>辅助观察 Cl、S、Ni 或染料所含特征元素，但元素信号不能替代分子鉴定。</li>
+                    <li><strong>局部化学环境：</strong>检测胶的提取物 pH、可迁移氯离子与酸性/碱性物质，避免只依据胶的商品类别推断。</li>
+                </ul>
+
+                <h3>第三级：做有对照的接触老化</h3>
+                <p>使用同批次或同工艺试片，至少设置以下组别，并在相同温度、湿度、压力和接触时间下比较：</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>试验组</th><th>用于回答的问题</th></tr></thead>
+                        <tbody>
+                            <tr><td>完整胶或塑料接触</td><td>能否复现实际轮廓与颜色变化？</td></tr>
+                            <tr><td>从胶中提取的增塑剂单独接触</td><td>增塑剂是否足以造成变化？</td></tr>
+                            <tr><td>去除增塑剂的胶或其他配方组分</td><td>真正作用物是否另有所在？</td></tr>
+                            <tr><td>纯湿度、人工汗液、清洁剂分别接触</td><td>水、氯离子或酸碱残留是否为必要条件？</td></tr>
+                            <tr><td>无接触空白、仅加热、仅光照</td><td>排除热老化、光褪色和时间本底。</td></tr>
+                            <tr><td>不同封孔质量或人为缺陷试片</td><td>封孔与裂纹是否控制迁移和腐蚀速率？</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>封孔质量可参考 ISO 2143 染斑法、ISO 3210 酸浸失重法或相应 ASTM 方法，但这些测试评价的是封孔状态，<strong>不能直接代替“特定胶—特定染料”的接触老化试验</strong>。<a class="cite" href="#ref-2">[2]</a></p>
+
+                <h3>判别矩阵</h3>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>检测发现</th><th>更支持的结论</th></tr></thead>
+                        <tbody>
+                            <tr><td>接触区变浅、无点蚀；胶提取物中检测到与外壳一致的染料光谱或分子特征</td><td>染料解吸—迁移/萃取</td></tr>
+                            <tr><td>表面发黏、黄变或光泽改变；检出胶的增塑剂，但找不到外壳染料</td><td>优先考虑迁移物沾污，而非染料萃取</td></tr>
+                            <tr><td>有白灰、白色粉末、凹坑或粗糙化；截面显示蚀坑进入基体</td><td>局部腐蚀</td></tr>
+                            <tr><td>颜色变浅但胶中无染料，同时存在异常 pH、配位剂或氧化膜变薄</td><td>染料化学降解或氧化膜溶解</td></tr>
+                            <tr><td>变化集中于裂纹、划伤和边缘，并伴随氯元素富集</td><td>缺陷诱导的氯化物点蚀</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="references">
+                <h2>08 · 论文、技术资料与专利</h2>
+                <p>优先列出可公开访问的页面。技术资料用于工程背景，同行评议论文用于机理证据，专利用于确认企业披露过的方案；三者不混作同一等级证据。</p>
+                <ol class="refs">
+                    <li id="ref-1">Cartigny, V.; Veys-Renaux, D.; Desenne, P.; Rocca, E. <em>Rapid sealing of an alumina nanoporous network grown by anodizing and dye-filled</em>. Surface and Coatings Technology 364 (2019) 369–376. <a href="https://doi.org/10.1016/j.surfcoat.2019.03.004">DOI</a> · <a href="https://hal.science/hal-03485919v1">HAL 开放全文</a><span class="ref-note">与本文最直接：染料解吸、封孔形貌及孔道扩散阻力的实验证据。</span></li>
+                    <li id="ref-2">Ofoegbu, S. U.; Fernandes, F. A. O.; Pereira, A. B. <em>The Sealing Step in Aluminum Anodizing: A Focus on Sustainable Strategies for Enhancing Both Energy Efficiency and Corrosion Resistance</em>. Coatings 10(3), 226 (2020). <a href="https://doi.org/10.3390/coatings10030226">DOI / 开放全文</a><span class="ref-note">封孔机理、影响因素、质量评价与腐蚀防护的系统综述。</span></li>
+                    <li id="ref-3">Yamaguchi, S. et al. <em>Adsorption of the Cationic Dye Methylene Blue on Anodic Porous Alumina in Sodium Dodecyl Sulfate Solutions</em>. Langmuir 36(17), 4592–4599 (2020). <a href="https://pubmed.ncbi.nlm.nih.gov/32320252/">摘要</a> · <a href="https://doi.org/10.1021/acs.langmuir.0c00182">DOI</a><span class="ref-note">用于理解染料与阳极多孔氧化铝的静电吸附，以及表面活性剂对吸附行为的影响。</span></li>
+                    <li id="ref-4">Natishan, P. M. et al. <em>Chloride Ion Interactions with Oxide-Covered Aluminum Leading to Pitting Corrosion</em>. Journal of The Electrochemical Society (2014). <a href="https://doi.org/10.1149/2.1011409jes">DOI / 论文页面</a><span class="ref-note">氯离子吸附、进入氧化膜以及局部膜破坏的证据综述。</span></li>
+                    <li id="ref-5">Szklarska-Smialowska, Z. <em>Pitting corrosion of aluminum</em>. Corrosion Science 41 (1999). <a href="https://doi.org/10.1016/S0010-938X(99)00012-8">DOI</a><span class="ref-note">铝点蚀、蚀坑化学与金属间化合物影响的经典综述。</span></li>
+                    <li id="ref-6">Wang, S. et al. <em>Effect of Film Thickness and Defects on the Corrosion Behavior of Anodic Oxide Films on Aluminum Alloys</em>. Materials 19(3), 515 (2026). <a href="https://doi.org/10.3390/ma19030515">DOI</a> · <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12897759/">PMC 开放全文</a><span class="ref-note">膜厚、封孔和缺陷对氯化物环境中腐蚀演化的实验比较。</span></li>
+                    <li id="ref-7"><em>Towards the Understanding of the Aging Behavior of p-PVC in Close Contact with Minced Meat in the Artwork POEMETRIE by Dieter Roth</em>. Polymers 15(23), 4558 (2023). <a href="https://www.mdpi.com/2073-4360/15/23/4558">开放全文</a><span class="ref-note">用于说明外加增塑剂的迁移与表面渗出；不是阳极氧化铝研究，不能据此直接证明染料萃取。</span></li>
+                    <li id="ref-8">Osborn, J. H. <em>Understanding and Specifying Anodizing: What a Manufacturer Needs to Know</em>. OMW Corporation (2014). <a href="https://www.omwcorp.com/files/resources/Understanding_and_Specifying_Anodizing_1.pdf">PDF</a><span class="ref-note">阳极氧化类型、染色与耐有机溶剂性的工程技术背景，非同行评议论文。</span></li>
+                    <li id="ref-9">Aluminum Anodizers Council. <em>Guide to Selecting the Proper Adhesive for Anodizing Applications</em>, Technical Bulletin #1-08. <a href="https://cdn.ymaws.com/anodizing.site-ym.com/resource/resmgr/Docs/Technical_Bulletin_1-08_Prop.pdf">PDF</a><span class="ref-note">封孔/未封孔表面与胶黏剂选择、褪色风险及实际测试必要性。</span></li>
+                    <li id="ref-10">Apple Inc. <a href="https://patents.google.com/patent/US11751349B2/en">US11751349B2 — Anodized part having a matte black appearance</a><span class="ref-note">便携电子设备外壳、孔内着色物和水热封孔的公开方案。</span></li>
+                    <li id="ref-11">Apple Inc. <a href="https://patents.google.com/patent/US10760176B2/en">US10760176B2 — Process for reducing nickel leach rates for nickel acetate sealed anodic oxide coatings</a><span class="ref-note">醋酸镍封孔膜的可浸出镍及后处理；证明封孔并不等同绝对零迁移。</span></li>
+                    <li id="ref-12">Apple Inc. <a href="https://patents.google.com/patent/US10174436B2/en">US10174436B2 — Process for enhanced corrosion protection of anodized aluminum</a><span class="ref-note">氧化膜裂纹、腐蚀介质通道和阻挡层修复。</span></li>
+                    <li id="ref-13">Apple Inc. <a href="https://patents.google.com/patent/US20110056836A1/en">US20110056836A1 — Anodization and Polish Surface Treatment</a><span class="ref-note">金属电子产品氧化、染色及抛光的组合工艺。</span></li>
+                </ol>
+            </section>
+        </main>
+    </div>
+
+    <footer class="footer">
+        <p>结论分为公开证据与针对具体现象的推断；未把 Apple 专利视为量产配方证明。</p>
+        <p>最后更新：2026-12-07 · 单文件自包含 HTML · <a href="index.html">返回杂项索引</a></p>
+    </footer>
+</div>
+</body>
+</html>

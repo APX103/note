@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="调研 Anthropic Scion、OpenAI Pando、Cursor Continuity、GitHub Rubicon 等 Agent 规模源码管理基础设施，分析 Git 的真实瓶颈，并比较 Grovedock、Enroute、Sapling、Jujutsu 等开源替代方案。">
+<title>Agent 时代的版本控制重构 — Scion、Pando、Continuity、Rubicon 与开源替代</title>
+<style>
+    :root {
+        --bg: #0f0f12; --surface: #18181e; --surface-2: #202028;
+        --text: #e8e8ec; --muted: #a3a3af; --faint: #747484;
+        --accent: #818cf8; --accent-2: #a78bfa; --cyan: #67e8f9;
+        --green: #34d399; --amber: #fbbf24; --red: #fb7185;
+        --border: rgba(255,255,255,.08); --code: #121218;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+    body {
+        background: var(--bg); color: var(--text); line-height: 1.82;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    .glow { position: fixed; width: 560px; height: 560px; right: -180px; top: -220px; pointer-events: none;
+        background: radial-gradient(circle, rgba(99,102,241,.14), transparent 68%); }
+    .container { max-width: 1020px; margin: 0 auto; padding: 0 28px; position: relative; }
+    .hero { padding: 72px 0 38px; border-bottom: 1px solid var(--border); }
+    .eyebrow { color: var(--accent); font: 600 .76rem/1.4 "SF Mono", Monaco, monospace; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { font-size: clamp(1.85rem, 5vw, 2.55rem); line-height: 1.25; letter-spacing: -.035em; margin: 14px 0 18px; max-width: 960px; }
+    .subtitle { color: var(--muted); font-size: 1.04rem; max-width: 860px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--faint); font-size: .82rem; margin-top: 22px; }
+    .back { display: inline-block; margin-top: 24px; color: var(--muted); text-decoration: none; font-size: .88rem; }
+    .back:hover { color: var(--accent); }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    h2 { font-size: 1.48rem; line-height: 1.4; margin: 58px 0 20px; padding-bottom: 12px; border-bottom: 1px solid var(--border); letter-spacing: -.015em; }
+    h2 .num { color: var(--accent); font: 500 .85rem "SF Mono", Monaco, monospace; margin-right: 10px; vertical-align: .18em; }
+    h3 { color: #c7d2fe; font-size: 1.1rem; margin: 32px 0 12px; }
+    h4 { font-size: .96rem; margin: 22px 0 8px; }
+    p { color: var(--muted); margin: 0 0 16px; }
+    strong { color: var(--text); font-weight: 600; }
+    ul, ol { color: var(--muted); padding-left: 23px; margin: 12px 0 18px; }
+    li { margin: 6px 0; }
+    li::marker { color: var(--accent); }
+    code { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; font-size: .86em; color: #c9cbff;
+        background: var(--code); border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; }
+    pre { background: var(--code); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+        overflow-x: auto; margin: 18px 0 24px; font-size: .81rem; line-height: 1.68; tab-size: 2; }
+    pre code { padding: 0; border: 0; background: none; color: #b7bdf9; }
+    .comment { color: #71717a; } .hl { color: var(--cyan); } .ok { color: var(--green); } .warn { color: var(--amber); }
+    .summary { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 30px 0 0; }
+    .summary div { background: linear-gradient(145deg, rgba(129,140,248,.07), rgba(24,24,30,.8)); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .summary b { display: block; font-size: .91rem; margin-bottom: 5px; color: var(--text); }
+    .summary span { color: var(--muted); font-size: .85rem; line-height: 1.65; }
+    .note, .key, .warning, .evidence { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px;
+        background: var(--surface); padding: 16px 19px; margin: 20px 0; color: var(--muted); font-size: .91rem; }
+    .key { border-left-color: var(--cyan); background: rgba(103,232,249,.035); }
+    .warning { border-left-color: var(--amber); background: rgba(251,191,36,.035); }
+    .evidence { border-left-color: var(--green); background: rgba(52,211,153,.03); }
+    .note p:last-child, .key p:last-child, .warning p:last-child, .evidence p:last-child { margin-bottom: 0; }
+    .toc { margin: 34px 0 0; padding: 22px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+    .toc-title { font-size: .78rem; color: var(--faint); letter-spacing: .12em; margin-bottom: 10px; }
+    .toc ol { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 28px; margin: 0; font-size: .87rem; }
+    .toc a { color: var(--muted); } .toc a:hover { color: var(--accent); }
+    .tag { display: inline-block; border-radius: 5px; padding: 1px 7px; margin: 0 4px 3px 0; font-size: .7rem; font-weight: 600;
+        color: var(--accent); background: rgba(129,140,248,.1); border: 1px solid rgba(129,140,248,.16); }
+    .tag.green { color: var(--green); background: rgba(52,211,153,.08); border-color: rgba(52,211,153,.16); }
+    .tag.amber { color: var(--amber); background: rgba(251,191,36,.08); border-color: rgba(251,191,36,.16); }
+    .tag.cyan { color: var(--cyan); background: rgba(103,232,249,.07); border-color: rgba(103,232,249,.15); }
+    .tag.red { color: var(--red); background: rgba(251,113,133,.08); border-color: rgba(251,113,133,.16); }
+    .table-wrap { overflow-x: auto; margin: 18px 0 24px; border: 1px solid var(--border); border-radius: 10px; }
+    table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: .84rem; }
+    th { text-align: left; color: var(--text); background: var(--surface-2); font-weight: 600; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tr:last-child td { border-bottom: 0; } td { color: var(--muted); }
+    td code { white-space: nowrap; }
+    .flow { background: linear-gradient(180deg, rgba(129,140,248,.035), transparent); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin: 18px 0 24px; }
+    .flow pre { border: 0; background: transparent; margin: 0; padding: 14px 4px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 20px 0 24px; }
+    .metric { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 15px; }
+    .metric b { display: block; color: var(--cyan); font-size: 1.22rem; line-height: 1.35; margin-bottom: 5px; }
+    .metric span { color: var(--muted); font-size: .76rem; line-height: 1.5; }
+    .src { font-size: .75rem; color: var(--faint); margin: -10px 0 22px; }
+    .src a { color: #9399db; }
+    .refs { font-size: .83rem; }
+    .refs li { margin: 7px 0; overflow-wrap: anywhere; }
+    .footer { margin-top: 70px; padding: 30px 0 50px; border-top: 1px solid var(--border); color: var(--faint); font-size: .82rem; }
+    @media (max-width: 760px) {
+        .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+        .container { padding: 0 20px; }
+        .summary { grid-template-columns: 1fr; }
+        .toc ol { grid-template-columns: 1fr; }
+        .hero { padding-top: 48px; }
+    }
+    @media print {
+        body { background: white; color: #111; }
+        .glow, .toc, .back { display: none; }
+        .container { max-width: none; padding: 0; }
+        p, li, td, .subtitle, .meta { color: #333; }
+        h1, h2, h3, h4, strong { color: #111; }
+        .hero, h2, .footer { border-color: #ccc; }
+        .note, .key, .warning, .evidence, .metric, .summary div { background: white; border-color: #ccc; }
+        a { color: #3730a3; }
+    }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="container">
+
+<header class="hero">
+    <div class="eyebrow">Research / Agent-scale Source Control</div>
+    <h1>Agent 时代的版本控制重构<br>Scion、Pando、Continuity、Rubicon 与开源替代</h1>
+    <p class="subtitle">Coding Agent 公司为什么开始重建内部源码基础设施？它们究竟抛弃了 Git，还是只重写了 Git 服务端？本报告基于官方工程博客与开源仓库，拆解技术栈、数据模型、一致性、缓存、写入协调和研发流程，并评估可自托管的开源路线。</p>
+    <div class="meta">
+        <span>调研日期 2026-11-17</span>
+        <span>约 35 分钟读完</span>
+        <span>来源：官方工程博客 / 官方文档 / 开源仓库</span>
+    </div>
+    <a class="back" href="index.html">← 返回 Agent 与多智能体</a>
+
+    <div class="summary">
+        <div><b>不是“集体抛弃 Git”</b><span>Anthropic Scion 替换了主要 monorepo 的 Git 数据模型与客户端；OpenAI Pando、Cursor Continuity、GitHub Rubicon 都保留 Git 协议与工作流。</span></div>
+        <div><b>瓶颈从代码生成移到基础设施</b><span>Agent 增加 branch、push、merge 和 CI read fan-out。真正难扩展的是重复 checkout、pack 计算、ref 协调、维护任务和人工规模的审查流程。</span></div>
+        <div><b>共同架构方向</b><span>在线客户端、服务端 API、对象存储、内容寻址缓存、存储与计算分离、仅对必要的 ref 更新做协调、后台 compaction。</span></div>
+        <div><b>开源有实现，但缺少成熟平替</b><span>Grovedock 和 Enroute 值得可逆试点；Sapling 经过 Meta 生产验证却不支持外部生产部署；多数新项目尚不能替代组织的源码真相源。</span></div>
+    </div>
+
+    <nav class="toc">
+        <div class="toc-title">目录</div>
+        <ol>
+            <li><a href="#s1">研究范围与结论校准</a></li>
+            <li><a href="#s2">行业全景与证据分级</a></li>
+            <li><a href="#s3">Anthropic Scion</a></li>
+            <li><a href="#s4">OpenAI Pando</a></li>
+            <li><a href="#s5">Cursor Continuity 与 GitHub Rubicon</a></li>
+            <li><a href="#s6">Git 在 Agent 规模下的真实瓶颈</a></li>
+            <li><a href="#s7">技术路线横向对比</a></li>
+            <li><a href="#s8">开源替代与增强方案</a></li>
+            <li><a href="#s9">选型建议与验证清单</a></li>
+            <li><a href="#s10">结论与参考资料</a></li>
+        </ol>
+    </nav>
+</header>
+
+<!-- ================= 1 ================= -->
+<h2 id="s1"><span class="num">01</span>研究范围与结论校准</h2>
+
+<h3>1.1 研究对象</h3>
+<p>本报告研究的是<strong>开发 Claude Code、Codex、Cursor 等产品的团队，其内部研发使用什么源码管理与协作基础设施</strong>。不讨论 Claude Code <code>/rewind</code>、Cline shadow Git、Codex worktree 等面向终端用户的产品功能。二者处于不同层级：</p>
+<ul>
+    <li><strong>产品侧快照与任务隔离</strong>：帮助用户撤销 Agent 修改、并行运行会话；通常仍是 Git 之上的功能。</li>
+    <li><strong>公司内部源码基础设施</strong>：承载整个组织的 monorepo、海量 Agent 写入、CI、代码审查和权限；这是 Scion、Pando、Continuity、Rubicon 所解决的问题。</li>
+</ul>
+
+<h3>1.2 最重要的结论</h3>
+<div class="key"><p><strong>这轮变化更准确地称为“Git 服务端与研发控制面的重构”，而不是“Git 的终结”。</strong>只有 Anthropic 公开确认其主要 monorepo 完全迁移到非 Git 的 Scion；OpenAI、Cursor、GitHub 都刻意保留 Git 客户端、对象模型或协议，以降低迁移成本并继承既有生态。</p></div>
+<p>这也不是 Agent 时代才出现的问题。Google Piper/CitC、Meta Sapling/Mononoke/EdenFS、Microsoft VFS for Git/Scalar 早已在解决超大 monorepo 的存储与工作区问题。<strong>Agent 的新增影响，是把提交频率、分支并发和 CI 读放大推向新的数量级。</strong></p>
+
+<h3>1.3 证据边界</h3>
+<ul>
+    <li>架构和性能数字优先引用官方工程博客；这些数字多数是<strong>厂商自报结果，并非独立复测</strong>。</li>
+    <li>开源项目的能力与限制以项目 README、架构文档为准；基准吞吐同样视为项目方自测。</li>
+    <li>“未发现公开披露”不等于“内部一定没有”。对 DeepSeek、OpenClaw 不作无证据推断。</li>
+    <li>Anthropic 的官方表述是其 <strong>monorepo</strong> 完成迁移，不能扩大为“公司所有仓库都放弃 Git”。GitHub Rubicon 当前也不能描述为已全面替换旧架构。</li>
+</ul>
+
+<!-- ================= 2 ================= -->
+<h2 id="s2"><span class="num">02</span>行业全景与证据分级</h2>
+
+<div class="table-wrap"><table>
+    <tr><th>团队 / 系统</th><th>Git 的位置</th><th>核心技术路线</th><th>公开状态与结果</th></tr>
+    <tr>
+        <td><strong>Anthropic<br>Scion + Antique</strong></td>
+        <td><span class="tag red">替换数据模型和客户端</span></td>
+        <td>Changeset WAL、Spanner、云对象存储、服务端 commit/merge/rebase、派生索引、三级缓存、稀疏/虚拟工作区</td>
+        <td>主要 monorepo 已迁移；7 人 5 个月；基础设施 CPU/内存 footprint 约缩小 200 倍，CI 释放 25% CPU</td>
+    </tr>
+    <tr>
+        <td><strong>OpenAI<br>Pando + Express</strong></td>
+        <td><span class="tag green">保留协议与客户端</span></td>
+        <td>Rust Git 后端、不可变 pack、per-ref 并发、因果一致性、packfile-uri、区域缓存、L0–L4 compaction</td>
+        <td>承载 OpenAI monorepo 全部开发；中位 push 延迟下降近 80%，每天接近 1 PB Git 数据</td>
+    </tr>
+    <tr>
+        <td><strong>Cursor<br>Origin + Continuity</strong></td>
+        <td><span class="tag green">保留普通 Git 仓库</span></td>
+        <td>S3 WAL 为真相源、NVMe Git 副本为缓存、CAS、Rendezvous Hashing、UDP gossip、集中压缩</td>
+        <td>Origin 的 Git 存储架构；S3 Standard 约 120 pushes/s，S3 Express 超过 300 pushes/s</td>
+    </tr>
+    <tr>
+        <td><strong>GitHub<br>Project Rubicon</strong></td>
+        <td><span class="tag green">保留 Git 与 Spokes 控制面</span></td>
+        <td>Azure Blob Storage、Ref-CAS、虚拟副本、独立 compaction/GC、按 ref 协调</td>
+        <td>内部测试 5000 并发 Agent、7200 pushes/s；有限私有预览，不能视为已全面上线</td>
+    </tr>
+    <tr>
+        <td><strong>DeepSeek</strong></td>
+        <td><span class="tag amber">未披露内部系统</span></td>
+        <td>公开 DeepSeek Harness 托管于 GitHub，公开开发资料可见 Git/worktree 工作流</td>
+        <td>未发现类似 Scion/Pando 的官方内部 VCS 披露；不能由公开仓库反推全部内部实践</td>
+    </tr>
+    <tr>
+        <td><strong>OpenClaw</strong></td>
+        <td><span class="tag green">公开开发使用 GitHub</span></td>
+        <td>OpenClaw Foundation 在开放仓库中开发，pnpm monorepo</td>
+        <td>未发现公司级自研 VCS 证据；与上述内部基础设施案例不属于同一类公开事实</td>
+    </tr>
+</table></div>
+<p class="src">核心一手资料：<a href="https://www.anthropic.com/research/redesigning-source-control" target="_blank" rel="noopener noreferrer">Anthropic</a> · <a href="https://openai.com/index/scaling-git-at-openai/" target="_blank" rel="noopener noreferrer">OpenAI</a> · <a href="https://cursor.com/blog/git-at-any-scale" target="_blank" rel="noopener noreferrer">Cursor</a> · <a href="https://github.blog/engineering/architecture-optimization/inside-githubs-new-git-storage-architecture/" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener noreferrer">DeepSeek Harness</a> · <a href="https://github.com/openclaw/openclaw" target="_blank" rel="noopener noreferrer">OpenClaw</a></p>
+
+<h3>为什么会自研：直接动机与战略动机</h3>
+<ol>
+    <li><strong>吞吐与延迟已经成为研发瓶颈</strong>：模型写代码不再是限制，VCS、build、CI、review 成为限制。</li>
+    <li><strong>读放大比写入更早爆炸</strong>：一个 push 会触发 CI、扫描、部署、研究任务和其他 Agent 的多次 fetch/clone。</li>
+    <li><strong>内部负载具有特殊性</strong>：巨型 monorepo、海量短时容器、Agent 始终在线，使通用 Git 托管的默认取舍不再合适。</li>
+    <li><strong>需要把 VCS 变成可编程控制面</strong>：Agent 身份、目录权限、事件流、无 checkout 查询、服务端 landing、语义审批与自动 revert 都需要统一 API。</li>
+    <li><strong>Agent 降低了自研成本</strong>：Scion 由 7 人在 5 个月内完成，Pando 在 10 周内进入生产；过去难以接受的“自建 VCS”成本被显著压低。</li>
+    <li><strong>战略推断</strong>：对 Cursor 等厂商，代码托管、PR、Agent、CI 和部署在同一控制面内，也有平台竞争价值。这个动机属于基于产品方向的分析，不应与官方披露的技术原因混为一谈。</li>
+</ol>
+
+<!-- ================= 3 ================= -->
+<h2 id="s3"><span class="num">03</span>Anthropic Scion：为始终在线的 Agent 重造 VCS</h2>
+<p><span class="tag red">非 Git 数据模型</span><span class="tag">集中式服务</span><span class="tag cyan">无 checkout API</span><span class="tag amber">未开源</span></p>
+
+<h3>3.1 触发迁移的规模</h3>
+<div class="metrics">
+    <div class="metric"><b>2,500 → 30,000+</b><span>2026 年 5 月至 9 月，每日合并到 monorepo 的变更数</span></div>
+    <div class="metric"><b>≈100 GB</b><span>仅 main 分支历史；压缩工作副本超过 25 GB</span></div>
+    <div class="metric"><b>≈2,500 万 / 日</b><span>仅 CI 的代码 checkout 次数，尚未计算开发环境、Agent sandbox 和研究任务</span></div>
+    <div class="metric"><b>&gt;600 PB / 日</b><span>如果对上述 checkout 天真地执行完整 fetch，估算产生的 Git 流量</span></div>
+</div>
+<p>Anthropic 并非没有尝试传统优化。他们已经使用 shallow clone、sparse checkout、promisor remote、blob storage 中的仓库 seed 和内部 Git mirror；高峰期运行了数百个 mirror。但随着 merge rate 增长，seed 更容易落后，partial clone 上的 history/diff/blame 更难维护，mirror 的容量和运维也逐渐失效。</p>
+
+<h3>3.2 六项设计原则</h3>
+<ol>
+    <li><strong>客户端始终在线</strong>：不再为了离线能力让每个客户端维护完整仓库。</li>
+    <li><strong>客户端与服务端不对称</strong>：服务端负责 history、blame、commit、merge、rebase；客户端只保留有界对象缓存、工作文件和文件系统监控。</li>
+    <li><strong>源码管理是完整服务</strong>：所有查询均可通过 API 使用，CI 和自动化不必维护本地 clone。</li>
+    <li><strong>所有组件水平扩展</strong>：数据分布存储，甚至服务端也不保存一份完整物化仓库；没有 packfile，也不需要传统仓库维护。</li>
+    <li><strong>提交廉价、增量、少协调</strong>：成本跟随变更大小而非仓库大小；尽量减少全局 refs 和跨服务器一致性状态。</li>
+    <li><strong>工作副本可选且天然稀疏</strong>：只取所需目录；虚拟化 checkout 只在文件真正被读取时物化内容。</li>
+</ol>
+
+<h3>3.3 数据模型：Changeset + 派生数据</h3>
+<div class="flow"><pre><code>Git commit
+  └─ pointer → root tree → subtrees / blobs
+
+Scion changeset（WAL entry）
+  ├─ parents / author / message / metadata
+  ├─ changed paths relative to first parent
+  └─ content-addressed pointers → compressed blobs in object storage
+
+Derived data（由 changeset 递归计算）
+  ├─ root tree
+  ├─ file blame / path history
+  ├─ commit-graph skip lists
+  └─ copy detection / path search 等后续索引</code></pre></div>
+<p>Changeset 在服务端创建并立即可见，不需要接收 packfile，也不要求创建 changeset 与移动 ref 在同一个协调步骤中完成。ref 更新可以是对 <strong>Spanner 单行</strong>的 compare-and-swap。由于 Changeset 只记录变化，Scion 另外构建派生数据来高效回答 blame、路径历史和祖先关系；每种派生数据可 eager 或 lazy 计算，并且不会改变客户端协议。</p>
+
+<h3>3.4 读取拓扑</h3>
+<div class="flow"><pre><code>Agent / CI / research job
+        │ socket
+        ▼
+scion-daemon <span class="comment"># 每个节点；同机任务共享对象；周期快照启动</span>
+        │ 只请求缺失的 immutable tree / blob
+        ▼
+scion-cache   <span class="comment"># 区域缓存；从内存以 daemon 可直接消费的格式流式返回</span>
+        │ cache miss
+        ▼
+scion-server  <span class="comment"># 权威服务；计算派生数据；读取 Spanner / cloud storage</span></code></pre></div>
+<ul>
+    <li>协商方式从“告诉服务端我有什么”转为“递归请求我缺少的不可变对象”。</li>
+    <li>任意缓存都能回答内容寻址对象，无需跨缓存一致性协议。</li>
+    <li>每一层命中率超过 99%；严格限定层级，避免区域缓存故障直接击穿权威服务。</li>
+    <li>客户端、daemon、cache、server 使用相同 RPC，客户端无需理解缓存拓扑。</li>
+</ul>
+
+<h3>3.5 研发流程也发生变化</h3>
+<ul>
+    <li>配套建设 <strong>Antique</strong> 代码审查、代码搜索、源码 IAM、自动 bisect/revert 等系统。</li>
+    <li>支持目录级权限，并允许审查工具表达“注释-only 变更”和“敏感逻辑变更”的不同审批约束。</li>
+    <li>不再依赖传统全局 merge queue；加强 <strong>post-merge、pre-deploy</strong> 自动测试，接受并发变更可能冲突，再由 Claude 修复。</li>
+    <li>人类仍审查变更，但更多审查意图，而不是逐行阅读所有生成代码。</li>
+</ul>
+<div class="warning"><p><strong>代价</strong>：Scion 放弃完整离线能力，与 Git 生态显著分叉，必须同时迁移 review、search、CI 和权限。post-merge 策略也会把部分风险转移到主线和部署前阶段。Anthropic 自己明确表示，Scion 不适合一般用途，只适合极大 monorepo 与海量工程师或 Agent 的场景。</p></div>
+
+<h3>3.6 结果与未公开部分</h3>
+<ul>
+    <li>官方报告：新基础设施的 CPU/内存 footprint 比原 Git mirror 体系约小 <strong>200 倍</strong>；checkout 从分钟级降至秒级，约两个数量级提升；CI 单独释放 <strong>25% CPU</strong>。</li>
+    <li>7 人团队在 5 个月内完成 Scion、Antique 和多个配套系统，并完成 monorepo 迁移。</li>
+    <li><strong>实现语言未在官方文章中披露</strong>。不能把第三方文章声称的 Rust、Kafka、Tree-sitter 等组合当作确认事实。</li>
+    <li>Scion 闭源。Anthropic 认为更现实的贡献方式是推动 Git 服务端架构、服务端 RPC、fetch 协商和 sparse/shallow 组合能力演进。</li>
+</ul>
+<p class="src">来源：<a href="https://www.anthropic.com/research/redesigning-source-control" target="_blank" rel="noopener noreferrer">Anthropic — Redesigning source control at Anthropic</a></p>
+
+<!-- ================= 4 ================= -->
+<h2 id="s4"><span class="num">04</span>OpenAI Pando：不换 Git，只重建 Git 后端</h2>
+<p><span class="tag green">Git 协议兼容</span><span class="tag">Rust</span><span class="tag cyan">复用 packfile</span><span class="tag amber">服务端未开源</span></p>
+
+<h3>4.1 问题不是 Git 数据模型，而是服务方式</h3>
+<p>Codex 使一个工程师可以同时准备多个变更，每次 push 又触发多个任务获取同一提交。OpenAI 的旧系统出现慢 fetch、慢 push、merge 失败，可靠性一度低于 90%。Pando 的判断是：<strong>可以保留 Git 对象、协议和客户端，只重写分支并发与读取分发。</strong></p>
+
+<h3>4.2 写入：协调范围缩小到单个 ref</h3>
+<div class="flow"><pre><code>git push
+   │
+   ▼
+Pando validates incoming pack while streaming it to blob storage
+   │
+   ├─ immutable packfile → horizontally scalable blob store
+   │
+   └─ metadata transaction
+        ├─ new ref version + dependencies + pack pointer
+        ├─ atomic update of the branch pointer
+        └─ asynchronous compaction work
+
+不同 refs：独立推进，可并行
+同一 ref：compare-and-swap / serializable
+跨 refs：causal consistency，而非全仓库统一时间点快照</code></pre></div>
+<p>Pando 保留单分支的 read-your-own-write 和串行化更新，但允许客户端在一次操作读取多个分支时看到不同时间点的状态。这是对传统“全仓库 ref 一致性”假设的主动放松，换取不同分支的写入扩展能力。</p>
+
+<h3>4.3 读取：复用 pack，而非为每个客户端重新生成</h3>
+<ul>
+    <li>push 时只广告选定 refs（默认主要是 trunk），控制 ref advertisement 的大小，并记录 pack 的依赖关系。</li>
+    <li>fetch 时根据 haves/wants 找到所需 ref versions，再选择已存在的 packfiles。</li>
+    <li>利用 Git 协议的 <code>packfile-uri</code>，响应中内联空 pack，实际 pack 通过 URI 从 <strong>Express</strong> 区域缓存下载。</li>
+    <li>Express 使用一致性哈希路由 pack，缓存命中率超过 99%；官方验证 clone/fetch 可跑满 10 Gbps 链路。</li>
+    <li>代价是客户端可能收到一些已有对象，并且连续或 stacked branch push 可能重复发送 trunk 之外的对象。OpenAI 报告中位 push pack 小于 20 KiB，p99 小于 3 MiB，因此认为该取舍合适。</li>
+</ul>
+
+<h3>4.4 Compaction：类似 LSM tree 的 pack 层级</h3>
+<p>每次 push 形成 L0 pack；后台任务逐步组合成 L1–L4 covers。Covers 一方面提高压缩率，另一方面充当 ref versions 的跳表，使 fetch planning 随客户端落后距离呈次线性增长。所有层级的 pack 都保留，用于服务不同 haves/wants 的读取；小对象随机读取通常优先走较小的 L0，大范围传输则使用较高层级。</p>
+
+<h3>4.5 工程验证与公开边界</h3>
+<ul>
+    <li>Pando 用 <strong>Rust</strong> 编写，从立项到生产约 <strong>10 周</strong>；核心由一名工程师设计，Agent 团队实现，少量工程师部署。</li>
+    <li>使用标准 Git 行为一致性测试、确定性仿真、Lean 与 TLA+ 形式化，以及持续 red-team。</li>
+    <li>生产结果：中位 push 延迟下降近 <strong>80%</strong>；每天传输接近 <strong>1 PB</strong>；曾在一小时传输超过 <strong>57 TB</strong>，其中超过 99% 字节来自本地磁盘缓存。</li>
+    <li>迁移先以 read/write-through proxy 运行，再逐步切流，没有一次性硬切换。</li>
+    <li><strong>Pando 服务端没有开源</strong>；公开的是 <a href="https://github.com/openai/git" target="_blank" rel="noopener noreferrer">OpenAI 的 Git 客户端分支</a> 和部分上游 patch。clone 该仓库不会得到 Pando 后端。</li>
+</ul>
+<p class="src">来源：<a href="https://openai.com/index/scaling-git-at-openai/" target="_blank" rel="noopener noreferrer">OpenAI — Scaling Git at OpenAI</a></p>
+
+<!-- ================= 5 ================= -->
+<h2 id="s5"><span class="num">05</span>Cursor Continuity 与 GitHub Rubicon：对象存储成为真相源</h2>
+
+<h3>5.1 Cursor Continuity：S3 WAL + 普通 Git 热缓存</h3>
+<p><span class="tag green">Git 兼容</span><span class="tag cyan">全仓库一致性</span><span class="tag">S3 WAL</span></p>
+<p>Cursor 先总结了 GitHub Spokes 类架构的约束：多个完整 Git 副本通过三阶段提交保持同步，增加副本会加剧慢节点尾部延迟；每个磁盘副本都是重要状态，路由、校验、修复和 quorum 运维复杂。大量小仓库又必须支付固定副本成本。</p>
+<div class="flow"><pre><code>push
+  ├─ write pack to local NVMe + upload WAL entry to S3
+  ├─ prepare ref transaction on a normal local Git repository
+  └─ CAS publish pointer in WAL index
+       → only now is the push visible and acknowledged
+
+S3 WAL = source of truth
+Local normal Git repository on NVMe = warm, rebuildable cache
+Rendezvous hashing = preferred primary / placement
+UDP gossip = replication hint only; correctness does not depend on it
+Read = conditional GET of WAL index ETag → 304 serve / 200 catch up</code></pre></div>
+<ul>
+    <li>所有 push 线性化，所有读取保持一致；没有外部关系数据库和复杂仓库路由表。</li>
+    <li>冷仓库可从本地磁盘回收，下次访问再从 WAL 物化；大仓库可增加任意数量副本。</li>
+    <li>只有 primary 做 compaction，其他副本下载结果，避免每个副本重复 repack。</li>
+    <li>作者自测：最多 100 副本读取近似线性扩展；S3 Standard 约 120 pushes/s，S3 Express One Zone 超过 300 pushes/s。</li>
+    <li><strong>取舍</strong>：单仓库 WAL index 的 CAS 是明显协调点；它优先保证一致性，而不是像 Pando 那样放松跨 ref 一致性。实现语言未在该官方文章中披露。</li>
+</ul>
+<p class="src">来源：<a href="https://cursor.com/blog/git-at-any-scale" target="_blank" rel="noopener noreferrer">Cursor — Git at any scale</a></p>
+
+<h3>5.2 GitHub Project Rubicon：Blob Storage + Ref-CAS</h3>
+<p><span class="tag green">Git 工作流不变</span><span class="tag cyan">按 ref quorum</span><span class="tag amber">有限私有预览</span></p>
+<p>GitHub 旧 Spokes 默认在五个文件服务器上保存完整仓库，通过 quorum 保证一致。增加副本可以提升读取，却会使写入更慢。Rubicon 将持久化与计算解耦：</p>
+<ul>
+    <li><strong>Spokes 保留</strong>：路由、负载均衡、租户隔离和内部 API。</li>
+    <li><strong>虚拟副本</strong>：可丢弃计算节点，本地磁盘只是可重建缓存；可按负载增加。</li>
+    <li><strong>Azure Blob Storage</strong>：pack、索引、读取加速数据、维护记录和部分缓存响应。</li>
+    <li><strong>Ref-CAS</strong>：专用复制日志，保存 refs 和 pack manifest；事务只锁定实际修改的 refs，经多数派记录后可见。</li>
+    <li><strong>独立维护节点</strong>：compaction 与 GC 在后台分片执行，不占用在线虚拟副本。</li>
+</ul>
+<p>GitHub 曾测试单一 WAL index blob 和按 ref 分段 blob：前者写吞吐受单次条件写往返限制，后者又使读取必须检查所有分段。Ref-CAS 是为避免这两个极端而引入的专用协调服务。内部测试展示 <strong>5000 个并发 Agent、7200 pushes/s</strong>；这些不是对普通用户的生产 SLA，且当前仍处于有限私有预览。</p>
+<p class="src">来源：<a href="https://github.blog/engineering/architecture-optimization/inside-githubs-new-git-storage-architecture/" target="_blank" rel="noopener noreferrer">GitHub — Inside GitHub’s new Git storage architecture</a>；背景数据见 <a href="https://github.blog/engineering/architecture-optimization/building-git-infrastructure-for-agent-scale-development/" target="_blank" rel="noopener noreferrer">Building Git infrastructure for agent-scale development</a></p>
+
+<h3>5.3 三个案例的共同认识</h3>
+<div class="key"><p><strong>Git 对象不可变，因此绝大多数工作不需要全局协调。</strong>上传对象、验证 pack、建立索引、读取 blob 都可以并行；真正需要共识的通常只有极小的 ref 更新。新架构共同把“存储数据”“服务请求”“维护仓库”拆成可独立扩展的三层。</p></div>
+
+<!-- ================= 6 ================= -->
+<h2 id="s6"><span class="num">06</span>Git 在 Agent 规模下的真实瓶颈</h2>
+
+<h3>6.1 完整副本与短时任务不匹配</h3>
+<p>Git 的每个 clone 都能离线计算 history、diff、blame 并 checkout 任意 revision。这对分布式开发是优势，但对只读取几个文件、几分钟后销毁的 Agent/CI 容器会形成巨大浪费。读取一次小变更，可能付出完整历史、tree、blob 和工作副本成本。</p>
+<p><a href="https://git-scm.com/docs/partial-clone" target="_blank" rel="noopener noreferrer">partial clone</a> 与 <a href="https://git-scm.com/docs/git-sparse-checkout" target="_blank" rel="noopener noreferrer">sparse checkout</a> 能减少数据，但不会自动消除历史查询、工具兼容性、promisor remote 可用性和组合行为问题。partial clone 本身也要求客户端在缺对象时能够在线回源。</p>
+
+<h3>6.2 Packfile 同时耦合磁盘格式与网络协议</h3>
+<ul>
+    <li>客户端 haves/wants 不同，服务端可能为每次 fetch 重新遍历对象并压缩 pack。</li>
+    <li>commit/tree/blob DAG 与 pack 内物理布局不相关，对象读取可能变成图遍历加 delta chain 随机读。</li>
+    <li>个性化响应难以跨客户端缓存，CPU、磁盘 I/O 和网络互相耦合。</li>
+    <li>持续写入产生更多 pack，repack/GC 又可能与在线请求争抢资源。</li>
+</ul>
+
+<h3>6.3 协调粒度超过 Git 语义所需</h3>
+<p>同一分支从旧 tip 到新 tip 的更新必须协调，否则可能丢失提交；这是合理要求。但以下工作通常不必全仓库串行：</p>
+<ul>
+    <li>不可变对象的上传与存储；</li>
+    <li>不同分支的 ref 更新；</li>
+    <li>pack 索引、connectivity check、secret scan；</li>
+    <li>只读查询、缓存填充、compaction 的大部分计算。</li>
+</ul>
+<p>传统全副本 quorum、单仓库 WAL 或全局 merge queue 把这些工作放到同一关键路径，Agent 并发后便形成瓶颈。</p>
+
+<h3>6.4 缺少完整、标准化的服务端源码 API</h3>
+<p>Agent 和 CI 经常只需要单文件、diff、merge-base、blame、路径历史或一次原子多文件提交。传统方式需要维护本地仓库或调用各 forge 不统一的 API。缺乏标准服务端接口意味着每个自动化系统都重复 fetch、重复遍历历史、重复维护缓存。</p>
+
+<h3>6.5 人类规模的 merge queue、CI 和审查失效</h3>
+<ul>
+    <li>测试尚未结束，main 可能已前进数百个变更；pre-merge“对当前 tip 验证”的意义下降。</li>
+    <li>一个提交触发大量重复 CI checkout，读流量可能是写流量的多个数量级。</li>
+    <li>代码生成速度超过人类逐行审查速度，审查必须转向意图、风险、验证证据和语义规则。</li>
+    <li>仅替换存储引擎并不能解决这些流程问题；Scion 同时改变 review、CI 和发布策略正是这个原因。</li>
+</ul>
+
+<h3>6.6 超大 monorepo 的权限边界</h3>
+<p>标准 Git clone 以仓库为基本读取边界。若敏感目录与普通代码共用一个超大 monorepo，目录级读取控制、Agent 身份、路径策略和审计需要在 VCS/forge 层额外实现。Scion 把目录权限作为核心设计，不只是性能优化。</p>
+
+<div class="warning"><p><strong>不应误读为“Git 的所有设计都过时”。</strong>内容寻址、不可变对象、commit DAG、分支和本地提交仍然被 Pando、Continuity、Rubicon 大量复用。问题主要是完整副本默认、pack 服务方式、过宽协调，以及围绕人类节奏构建的工程流程。</p></div>
+
+<!-- ================= 7 ================= -->
+<h2 id="s7"><span class="num">07</span>技术路线横向对比</h2>
+
+<div class="table-wrap"><table>
+    <tr><th>维度</th><th>Scion</th><th>Pando</th><th>Continuity</th><th>Rubicon</th></tr>
+    <tr><td>客户端 / 协议</td><td>自有 <code>scn</code> 与 RPC</td><td>标准 Git 协议与客户端</td><td>标准 Git；普通 Git 仓库参与计算</td><td>标准 Git；Spokes 保留</td></tr>
+    <tr><td>核心记录</td><td>Changeset，记录首父差异</td><td>Git objects + reusable packs + ref versions</td><td>Git pack + S3 WAL + WAL index</td><td>Git packs + pack manifest + Ref-CAS log</td></tr>
+    <tr><td>持久化</td><td>Spanner + 云对象存储</td><td>可扩展 metadata store + blob store</td><td>S3 为唯一真相源</td><td>Azure Blob + Ref-CAS</td></tr>
+    <tr><td>写入协调</td><td>服务端写；ref 单行 CAS</td><td>per-ref 原子更新，不同分支并行</td><td>单仓库 WAL index CAS，所有 push 线性化</td><td>事务仅锁定实际修改 refs，经 quorum</td></tr>
+    <tr><td>一致性</td><td>官方未给出完整跨 ref 模型</td><td>单 ref 串行化；跨 ref 因果一致</td><td>强调全仓库一致读取</td><td>每 ref 顺序；版本检查帮助副本追赶</td></tr>
+    <tr><td>读取优化</td><td>按需对象、daemon / 区域 / 权威三级缓存</td><td>packfile-uri + Express 区域缓存 + pack 复用</td><td>S3 ETag + NVMe 普通 Git 热缓存</td><td>虚拟副本缓存 + Blob 读取加速数据</td></tr>
+    <tr><td>维护</td><td>无传统 pack 维护；派生数据可 lazy/eager</td><td>L0–L4 后台 compaction</td><td>primary 压缩，副本下载结果</td><td>独立分片 compaction / GC workers</td></tr>
+    <tr><td>无 checkout 工作</td><td>核心能力，完整 API</td><td>文章重点仍是 Git 传输；另有内部 API 工具</td><td>Origin RPC 可共享扩展架构</td><td>规划强化无 clone 读取和原子 commit API</td></tr>
+    <tr><td>主要代价</td><td>生态迁移、在线依赖、离线能力弱</td><td>跨 ref 非统一快照；可能重复传对象</td><td>单仓库 WAL 协调上限</td><td>专用基础设施复杂；仍在预览</td></tr>
+</table></div>
+
+<h3>历史脉络：不是从零开始</h3>
+<div class="table-wrap"><table>
+    <tr><th>系统</th><th>早已验证的思想</th><th>与本轮架构的关系</th></tr>
+    <tr><td>Google Piper + CitC</td><td>集中式超大型 monorepo、云工作区、overlay、按需文件、trunk-based development</td><td>Scion 的在线客户端、稀疏/虚拟工作区与服务端模式有直接先例</td></tr>
+    <tr><td>Meta Sapling + Mononoke + EdenFS</td><td>可扩展客户端、分布式源码服务、派生数据、虚拟文件系统</td><td>与 Scion 最接近的公开前驱；客户端可连接 Git，但完整服务端对外支持有限</td></tr>
+    <tr><td>Microsoft VFS for Git → Scalar</td><td>虚拟工作区曾用于 Windows 巨型仓库；后来转向 Git 原生 partial clone、sparse checkout、fsmonitor 与后台维护</td><td>说明虚拟文件系统并非必然终局；兼容性与维护成本可能推动方案回归 Git 原生能力</td></tr>
+    <tr><td>GitHub Spokes</td><td>应用层复制、完整本地 Git 副本、quorum 一致性</td><td>Pando、Continuity、Rubicon 都在重新评估其“副本越多写越慢”和全仓库协调问题</td></tr>
+</table></div>
+
+<!-- ================= 8 ================= -->
+<h2 id="s8"><span class="num">08</span>开源替代与增强方案</h2>
+
+<h3>8.1 项目总览</h3>
+<div class="table-wrap"><table>
+    <tr><th>项目</th><th>路线与技术栈</th><th>适用方向</th><th>关键限制</th></tr>
+    <tr>
+        <td><a href="https://github.com/kabirnarang39/pando" target="_blank" rel="noopener noreferrer"><strong>Grovedock</strong></a><br>Apache-2.0</td>
+        <td>Rust、BLAKE3、zstd、gRPC；SQLite/Postgres/CockroachDB + S3/GCS/Azure；服务端 commit/rebase/history、MCP、Git bridge</td>
+        <td>最接近可逆试用的 Scion 路线；可放在 GitHub/GitLab 旁边镜像，保留退出路径</td>
+        <td>项目很新、单人维护；504 changes/s 等数字为作者本机自测，不能视为生产验证</td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/enroute-sh/enroute" target="_blank" rel="noopener noreferrer"><strong>Enroute</strong></a><br>Apache-2.0</td>
+        <td>Rust、标准 Git Smart HTTP、对象存储 layers、每仓库复制日志、gRPC hooks；计算与存储分离</td>
+        <td>最接近 Pando/Rubicon 的 Git 兼容后端；适合验证高并发 push 与对象存储架构</td>
+        <td>当前 0.4.0，官方明确称 early；0.x 可改变存储格式、配置和 API，SSH 等仍在路线图中</td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/feder-cr/git-ai" target="_blank" rel="noopener noreferrer"><strong>git-ai / Graft</strong></a><br>MIT</td>
+        <td>Go、Gitaly fork、SQLite/PostgreSQL + 对象存储、服务端 landing、derived data、缓存层、review 与 Agent policy</td>
+        <td>希望同时保留 Gitaly/Git 基础并获得 Scion 式服务端能力的实验</td>
+        <td>0.4.x；多机节点、S3/GCS/Azure 后端未充分测试，接口仍可能变化</td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/CarterT27/scion" target="_blank" rel="noopener noreferrer"><strong>CarterT27/scion</strong></a><br>Apache-2.0</td>
+        <td>Rust、CockroachDB、S3、TLS/gRPC、BLAKE3、Changeset、派生索引、daemon</td>
+        <td>较忠实的 Scion 清洁室实现，适合研究服务端数据模型与 RPC</td>
+        <td>不支持 Git 协议和双向同步；区域缓存、虚拟 checkout 等仍 deferred，未证明生产规模</td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/facebook/sapling" target="_blank" rel="noopener noreferrer"><strong>Sapling / Mononoke / EdenFS</strong></a><br>GPL-2.0 为主</td>
+        <td>Meta 生产系统；Sapling 客户端、Mononoke 分布式服务端、EdenFS 按需虚拟文件系统</td>
+        <td>研究超大型 monorepo 的成熟架构；Sapling 客户端可连接普通 Git 仓库</td>
+        <td>官方明确：Mononoke/EdenFS 不支持外部生产使用，OSS build 仅供不受支持的实验</td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/jj-vcs/jj" target="_blank" rel="noopener noreferrer"><strong>Jujutsu</strong></a><br>Apache-2.0</td>
+        <td>Rust、Git backend、working-copy-as-commit、operation log、自动 rebase、一等冲突</td>
+        <td>改善 Agent/开发者本地迭代、撤销与历史改写；无需更换远端 Git</td>
+        <td>不是 Git 服务端扩展方案；官方仍称 experimental，部分功能与性能存在缺口</td>
+    </tr>
+    <tr>
+        <td><a href="https://github.com/oakdotspace/oak" target="_blank" rel="noopener noreferrer"><strong>Oak</strong></a><br>CLI Apache-2.0 / Server AGPL-3.0</td>
+        <td>Rust、BLAKE3、内容定义分块、branch-per-session、shallow/sparse、MCP、Git backend</td>
+        <td>验证 Agent-native 分支、无 message checkpoint、任务描述和 Agent 工具接口</td>
+        <td>public beta；更偏 Agent 工作流与新 VCS，不是现成的 Pando 级服务端平替</td>
+    </tr>
+</table></div>
+
+<h3>8.2 最接近 Scion：Grovedock 与清洁室实现</h3>
+<h4>Grovedock</h4>
+<ul>
+    <li>Changeset 只记录路径变化，root tree 是派生数据；对象以 BLAKE3 标识、zstd 压缩。</li>
+    <li>服务端完成 commit、rebase、history、blame、diff、browse 和 landing；支持 MCP、SDK、目录权限和 pre-land hook。</li>
+    <li>同一 ref 的 landing 在服务端批量执行，路径不冲突的变更可合并推进，整个批次只做一次 CAS。</li>
+    <li>支持只读虚拟 checkout：Linux FUSE、macOS localhost NFSv3、Windows ProjFS；大文件使用 FastCDC 分块。</li>
+    <li><strong>最重要的工程优点是可逆性</strong>：可以镜像到 GitHub/GitLab/Bitbucket，先作为 Agent 工作层而非立即替换源码真相源。</li>
+    <li>项目方自测包括 Git 历史 clone 加速和 1000 Agent landing；但 README 同时明确“new and maintained by one person”，因此应先做故障、数据一致性和恢复验证。</li>
+</ul>
+
+<h4>CarterT27/scion、OpenScion、Loams Git</h4>
+<ul>
+    <li><strong>CarterT27/scion</strong>：实现 CockroachDB + S3 的持久化服务、daemon、导入器、Git differential tests 和故障注入；但 Git 协议兼容、双向同步不在范围内，生产吞吐与韧性未建立。</li>
+    <li><a href="https://github.com/tinyhumansai/openscion" target="_blank" rel="noopener noreferrer"><strong>OpenScion</strong></a>：Rust + HTTP API，GPL-3.0-only，适合阅读 Changeset、分层缓存和派生数据的实现；参考存储以内存和本地实现为主，不能视为成熟服务。</li>
+    <li><a href="https://github.com/ostrium-labs/loams" target="_blank" rel="noopener noreferrer"><strong>Loams Git</strong></a>：对象存储 WAL 与 Git remote helper 方向有探索价值，但其公开设计说明显示，多个服务端工作区、Land、FUSE 和缓存能力仍在 dev 或 planned 状态。</li>
+</ul>
+
+<h3>8.3 最接近 Pando/Rubicon：Enroute 与 Graft</h3>
+<p><strong>Enroute</strong>把仓库存为对象存储中的不可变 layers，每仓库由三个 ledger 节点保存复制日志。计算节点并行完成 pack 验证与 layer 构建，最终仅通过日志 CAS 发布；读者使用不可变快照，写者不阻塞读者。项目方声称单仓库超过 7500 pushes/s，但仍处于早期，应优先验证数据格式升级、故障恢复、hooks 安全和真实 Git 客户端兼容性。</p>
+<p><strong>git-ai/Graft</strong>从 GitLab 的 Gitaly fork 出发，保留普通 Git 仓库作为可重建缓存，同时增加 changeset WAL、per-ref CAS、服务端 landing、派生数据、搜索、审查和 Agent policy。它的覆盖面很广，但 README 也明确：当前测试主要在一台机器上，云对象存储后端未充分验证。不能把其实现清单直接等同于生产成熟度。</p>
+
+<h3>8.4 不是服务端替代，但对 Agent 很有价值</h3>
+<ul>
+    <li><strong>Jujutsu</strong>：自动把工作副本记录为 commit、完整 operation log、统一 undo、自动 rebase 和可保存冲突，能减少 Agent 在 dirty tree、stash、rebase continue 等状态机上的失败。它解决的是本地交互与历史模型，不解决托管吞吐。</li>
+    <li><strong>Oak</strong>：以一次 Agent session 对应一个 branch，以 branch description 代替每个 checkpoint 的 commit message，提供 shallow/sparse、内容分块、MCP 和 marks。适合研究“Agent 怎样描述和交付工作”，而不是直接替换企业 Git 后端。</li>
+    <li><strong>Git worktree</strong>：为并行 Agent 提供独立工作目录与 index，但不隔离端口、数据库、Docker daemon、缓存等运行时资源，也不会提升服务端写吞吐。</li>
+</ul>
+
+<h3>8.5 生产稳妥路线：先把 Git 原生能力用足</h3>
+<ul>
+    <li><a href="https://git-scm.com/docs/scalar" target="_blank" rel="noopener noreferrer"><strong>Scalar</strong></a>：为大仓库组合 partial clone、sparse checkout、后台维护和推荐配置。</li>
+    <li><strong>commit-graph、multi-pack-index、incremental repack、fsmonitor</strong>：降低历史遍历、pack 查询和工作区状态成本。</li>
+    <li><strong>bundle-uri / repository seed / mirror / shared object cache</strong>：降低 CI 冷启动与跨区域读放大。</li>
+    <li><strong>GitLab + Gitaly/Praefect</strong>：成熟的自托管 RPC 与复制体系，运维和故障语义比新项目更清楚，但不等同于 Pando 的 per-ref 高并发架构。</li>
+    <li><strong>内部源码查询服务</strong>：把单文件、diff、blame、search 等只读需求从重复 clone 中拆出来，往往能获得一部分 Scion 收益而无需更换 VCS。</li>
+</ul>
+
+<div class="warning"><p><strong>不要把“开源”“有 benchmark”“架构与 Scion 相似”当作生产就绪。</strong>源码真相源需要验证的是崩溃一致性、升级与迁移、权限、备份恢复、数据导出、长期维护和 Git 工具兼容，而不只是单次 clone 或合成写入吞吐。</p></div>
+
+<!-- ================= 9 ================= -->
+<h2 id="s9"><span class="num">09</span>选型建议与验证清单</h2>
+
+<h3>9.1 按真实瓶颈选择，而不是按公司案例追新</h3>
+<div class="table-wrap"><table>
+    <tr><th>实际瓶颈</th><th>优先方案</th><th>暂不建议</th></tr>
+    <tr><td>单个 Agent 经常误操作 Git、stash/rebase 状态复杂</td><td>Jujutsu + 普通 Git remote；必要时 Oak 做实验</td><td>重写 Git 服务端</td></tr>
+    <tr><td>多个 Agent 在同一个工作目录互相覆盖</td><td>每任务独立 worktree / container / sandbox；明确运行时资源隔离</td><td>把 worktree 当作完整安全隔离</td></tr>
+    <tr><td>大仓库 clone、status、历史查询慢</td><td>Scalar、partial clone、sparse checkout、commit-graph、fsmonitor、缓存和 mirror</td><td>在未测量前迁移到新 VCS</td></tr>
+    <tr><td>CI 重复拉取同一 tip，读取放大严重</td><td>repository seed、共享缓存、pack/bundle CDN、只读源码 API</td><td>只增加完整 durable replicas</td></tr>
+    <tr><td>不同分支 push 互相阻塞，单仓库写入成为瓶颈</td><td>评估 Enroute；同时分析当前托管的 ref 协调和复制路径</td><td>把单 ref 的必要串行化也误认为可完全消除</td></tr>
+    <tr><td>需要 Scion 式无 checkout 工作区、服务端 landing</td><td>Grovedock 镜像模式或 CarterT27/scion 研究部署</td><td>未经恢复演练就把它设为唯一源码真相源</td></tr>
+</table></div>
+
+<h3>9.2 建议先记录的基线指标</h3>
+<ul>
+    <li>仓库历史、工作副本、单文件和最大 pack 的大小；文件数、commit 数、ref 数。</li>
+    <li>每日 push/merge/checkout 数量；单仓库峰值 pushes/s；同 ref 与不同 ref 的分布。</li>
+    <li>push/fetch/clone 的 p50、p95、p99 延迟与失败率。</li>
+    <li>每次 push 引发的 CI、扫描、部署和 Agent fetch 次数，即 read fan-out。</li>
+    <li>服务端用于 negotiation、delta compression、packing、indexing、repack/GC 的 CPU 与 I/O。</li>
+    <li>merge queue 等待时间、pre-merge 测试期间 main 前进多少变更、review 积压。</li>
+    <li>故障时恢复一个仓库、一个区域、一个对象存储或元数据服务所需时间。</li>
+</ul>
+
+<h3>9.3 两条可逆试验路径</h3>
+<ol>
+    <li><strong>Git 兼容路径</strong>：在非核心仓库部署 Enroute，使用真实 Git 客户端和 CI，压测同 ref/异 ref 写入、读放大、节点故障和存储升级；保留原远端镜像。</li>
+    <li><strong>Scion 风格路径</strong>：用 Grovedock 的 Git mirror 模式作为 Agent 工作层，验证无 checkout 查询、服务端 landing、目录权限、MCP、冲突和回退；原 Git host 暂时保持真相源。</li>
+</ol>
+
+<h3>9.4 生产切换前必须通过的检查</h3>
+<ul>
+    <li><strong>正确性</strong>：并发 push、force push、冲突、断连重试、重复请求、ref 一致性和 Git differential tests。</li>
+    <li><strong>故障</strong>：写入中途 kill、网络分区、缓存丢失、元数据 quorum 丢失、对象存储不可用、恢复后重放。</li>
+    <li><strong>数据生命周期</strong>：备份、点对点恢复、GC、迁移、完整导出、退出到普通 Git。</li>
+    <li><strong>安全</strong>：Agent 身份、最小权限、目录策略、token 隔离、审计、hooks 与恶意仓库输入。</li>
+    <li><strong>生态</strong>：IDE、CI、代码搜索、review、release、submodule/LFS 等实际依赖是否工作。</li>
+    <li><strong>组织</strong>：维护者数量、升级策略、值班能力、故障演练和长期维护预算。</li>
+</ul>
+
+<div class="evidence"><p><strong>最终建议</strong>：绝大多数团队应先优化 Git 工作流与 CI，而不是换 VCS。确有单仓库写入和服务端扩展瓶颈时，优先试 Git 兼容后端；确有海量在线 Agent、稀疏工作区和服务端 API 需求时，再以镜像方式试 Scion 风格系统。没有一个通用阈值能替代本组织的测量。</p></div>
+
+<!-- ================= 10 ================= -->
+<h2 id="s10"><span class="num">10</span>结论与参考资料</h2>
+
+<h3>10.1 结论</h3>
+<ol>
+    <li><strong>并非所有 Coding Agent 公司都在抛弃 Git。</strong>当前公开案例中，Scion 是完整替换；Pando、Continuity、Rubicon 是保留 Git 的后端重构。</li>
+    <li><strong>Agent 主要放大已有问题，而非发明全新问题。</strong>超大 monorepo 的完整副本、pack、工作区和协调问题早已存在；Agent 让高频写入和 CI 读放大成为持续负载。</li>
+    <li><strong>最可复用的设计不是某个品牌，而是一组原则</strong>：不可变内容并行处理、只对 ref 更新协调、对象存储与计算分离、缓存可重建、维护后台化、源码查询 API 化。</li>
+    <li><strong>VCS 只是控制面的一部分。</strong>审查、CI、权限、事件、发布和 Agent 身份必须共同演进；单纯提升 push 吞吐可能只是把瓶颈推到下一站。</li>
+    <li><strong>开源生态已有多条试验路线，但尚无能无脑替代 Scion/Pando 的成熟通用产品。</strong>短期更现实的是 Git 原生优化、Git 兼容后端和可逆的镜像式试点。</li>
+</ol>
+
+<h3>10.2 一手工程资料</h3>
+<ol class="refs">
+    <li>Anthropic, <a href="https://www.anthropic.com/research/redesigning-source-control" target="_blank" rel="noopener noreferrer">Redesigning source control at Anthropic</a> — Scion 的规模背景、Changeset、Spanner、派生数据、缓存、流程变化与适用边界。</li>
+    <li>OpenAI, <a href="https://openai.com/index/scaling-git-at-openai/" target="_blank" rel="noopener noreferrer">Scaling Git at OpenAI</a> — Pando 的 per-ref 并发、因果一致性、pack 复用、Express、compaction 和 Rust 实现。</li>
+    <li>Cursor, <a href="https://cursor.com/blog/git-at-any-scale" target="_blank" rel="noopener noreferrer">Git at any scale</a> — Spokes 分析、Continuity 的 S3 WAL、CAS、复制与一致性。</li>
+    <li>GitHub, <a href="https://github.blog/engineering/architecture-optimization/building-git-infrastructure-for-agent-scale-development/" target="_blank" rel="noopener noreferrer">Building Git infrastructure for agent-scale development</a> — Agent 对写入、merge 和 CI read fan-out 的影响。</li>
+    <li>GitHub, <a href="https://github.blog/engineering/architecture-optimization/inside-githubs-new-git-storage-architecture/" target="_blank" rel="noopener noreferrer">Inside GitHub’s new Git storage architecture</a> — Rubicon、Ref-CAS、虚拟副本和后台维护。</li>
+    <li>GitHub, <a href="https://github.blog/engineering/infrastructure/stretching-spokes/" target="_blank" rel="noopener noreferrer">Stretching Spokes</a> — 旧式完整副本与三阶段提交架构背景。</li>
+    <li>Communications of the ACM, <a href="https://cacm.acm.org/research/why-google-stores-billions-of-lines-of-code-in-a-single-repository/" target="_blank" rel="noopener noreferrer">Why Google Stores Billions of Lines of Code in a Single Repository</a> — Piper/CitC 历史先例。</li>
+</ol>
+
+<h3>10.3 开源项目与 Git 原生能力</h3>
+<ol class="refs">
+    <li><a href="https://github.com/kabirnarang39/pando" target="_blank" rel="noopener noreferrer">Grovedock</a> 与 <a href="https://grovedock.com/docs/ARCHITECTURE.html" target="_blank" rel="noopener noreferrer">架构文档</a>。</li>
+    <li><a href="https://github.com/enroute-sh/enroute" target="_blank" rel="noopener noreferrer">Enroute</a> — Git 兼容、对象存储 layers、ledger replication。</li>
+    <li><a href="https://github.com/feder-cr/git-ai" target="_blank" rel="noopener noreferrer">git-ai / Graft</a> — Gitaly fork、服务端 landing 与 changeset WAL。</li>
+    <li><a href="https://github.com/CarterT27/scion" target="_blank" rel="noopener noreferrer">CarterT27/scion</a>、<a href="https://github.com/tinyhumansai/openscion" target="_blank" rel="noopener noreferrer">OpenScion</a>、<a href="https://github.com/ostrium-labs/loams" target="_blank" rel="noopener noreferrer">Loams</a>。</li>
+    <li><a href="https://github.com/facebook/sapling" target="_blank" rel="noopener noreferrer">Sapling / Mononoke / EdenFS</a> — 包含官方对外部生产支持范围的说明。</li>
+    <li><a href="https://github.com/jj-vcs/jj" target="_blank" rel="noopener noreferrer">Jujutsu</a> 与 <a href="https://github.com/oakdotspace/oak" target="_blank" rel="noopener noreferrer">Oak</a>。</li>
+    <li>Git 官方文档：<a href="https://git-scm.com/docs/partial-clone" target="_blank" rel="noopener noreferrer">partial clone</a>、<a href="https://git-scm.com/docs/git-sparse-checkout" target="_blank" rel="noopener noreferrer">sparse checkout</a>、<a href="https://git-scm.com/docs/scalar" target="_blank" rel="noopener noreferrer">Scalar</a>、<a href="https://git-scm.com/docs/packfile-uri" target="_blank" rel="noopener noreferrer">packfile-uri</a>。</li>
+    <li><a href="https://docs.gitlab.com/administration/gitaly/" target="_blank" rel="noopener noreferrer">GitLab Gitaly</a> — 成熟的 Git RPC 基础设施。</li>
+    <li><a href="https://github.com/openai/git" target="_blank" rel="noopener noreferrer">OpenAI Git 客户端分支</a> — 注意它不是 Pando 服务端。</li>
+    <li><a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener noreferrer">DeepSeek Harness</a> 与 <a href="https://github.com/openclaw/openclaw" target="_blank" rel="noopener noreferrer">OpenClaw</a> — 用于核对公开开发形态；不构成其内部自研 VCS 的证据。</li>
+</ol>
+
+<div class="footer">
+    Agent 规模源码管理调研 · 单文件自包含 HTML · 性能数字以各官方/项目方披露为准<br>
+    <a class="back" href="index.html">← 返回 Agent 与多智能体</a>
+</div>
+
+</div>
+</body>
+</html>

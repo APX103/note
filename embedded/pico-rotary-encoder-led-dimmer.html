@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pico + 微雪旋转编码器调光实录：查表解码、轮询替代中断、CMSIS-DAP 烧录与 DAPLink 在线诊断</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7fa;--paper:#fff;--ink:#202435;--muted:#626b80;--line:#dfe3ec;--accent:#4f46e5;--soft:#eef2ff}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.85 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}main{max-width:1040px;margin:auto;padding:38px 28px 72px}a{color:var(--accent);text-underline-offset:3px}h1{font-size:clamp(29px,5vw,44px);line-height:1.28;letter-spacing:-.03em;margin:12px 0 18px}h2{font-size:25px;line-height:1.45;margin:0 0 22px}h3{font-size:18px;margin:25px 0 10px}p{margin:12px 0}.lead,.meta{color:var(--muted)}.meta{font-size:13px}.eyebrow{color:var(--accent);font-weight:700;letter-spacing:.12em;font-size:12px;margin-top:30px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px 0}.metric{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:17px}.metric strong{display:block;font-size:26px;line-height:1.3}.metric span{font-size:12px;color:var(--muted)}nav{background:var(--soft);padding:22px 26px;border-radius:14px;margin-bottom:28px}nav ol{columns:2;column-gap:36px;margin:10px 0 0;padding-left:22px}nav li{break-inside:avoid;padding:2px 0}section{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:30px;margin:22px 0}.note{border-left:3px solid var(--accent);padding:12px 18px;background:var(--soft);margin:20px 0}.warn{border-left:3px solid #dc2626;padding:12px 18px;background:#fef2f2;margin:20px 0}.table-wrap{overflow:auto;margin:18px 0}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}th{background:#f4f5f9;font-weight:650}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88em;overflow-wrap:anywhere}p code,li code,td code{background:#f1f3f8;padding:2px 5px;border-radius:4px}pre{background:#171c2b;color:#e8ecf7;overflow:auto;border-radius:10px;padding:20px;line-height:1.65;font-size:13px;tab-size:4}pre code{font-size:inherit;overflow-wrap:normal}ul,ol{padding-left:24px}li{margin:5px 0}.footer{font-size:13px;color:var(--muted);margin-top:32px}
+@media(max-width:700px){main{padding:24px 16px 45px}section{padding:23px 18px}.metrics{grid-template-columns:repeat(2,1fr)}nav ol{columns:1}pre{padding:14px}th,td{padding:10px}}
+@media print{body{background:white;font-size:11pt}main{max-width:none;padding:0}section{border:0;border-radius:0;padding:18px 0}nav,.back{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f4f7;color:#111}}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="index.html">&larr; 返回 Notes</a>
+<header>
+<div class="eyebrow">EMBEDDED / RASPBERRY PI PICO / RP2040 / ARDUINO MBED OS / 旋转编码器 / SWD</div>
+<h1>Pico + 微雪旋转编码器调光实录<br>查表解码、轮询替代中断、CMSIS-DAP 烧录与 DAPLink 在线诊断</h1>
+<p class="lead">树莓派 Pico + 微雪 Rotation Sensor（增量式旋转编码器）调节板载 LED 亮度：顺时针变亮、逆时针变暗，按一下编码器上的按键闪 5 下，亮度在上下限之间无级调节。本文完整记录需求、接线、解码方案从"中断回调"改成"100 µs 轮询"的迭代过程，通过 DAPLink（CMSIS-DAP）烧录的方法，以及不暂停 CPU 就读芯片内部状态做诊断的几招。</p>
+<p class="meta">记录日期:2026-11-25 &nbsp;|&nbsp; 硬件: Raspberry Pi Pico（RP2040 rev2 / 2 MiB W25Q16JV）+ Waveshare Rotation Sensor + DAPLink CMSIS-DAP v2 &nbsp;|&nbsp; 软件: Arduino Mbed OS RP2040 Boards 4.6.0 · arduino-cli · OpenOCD v0.12.0 &nbsp;|&nbsp; 同类方法:<a href="stm32g431-jy901-gun-pointer.html#i2c-debug">STM32G431 空中枪指针 §4 远程诊断方法学</a>（同一套"用 SWD 读寄存器做电气诊断"的思路）</p>
+</header>
+<div class="metrics">
+<div class="metric"><strong>100 µs</strong><span>轮询周期:每隔这么久读一次两路信号</span></div>
+<div class="metric"><strong>4</strong><span>每格的边沿数(全正交查表解码)</span></div>
+<div class="metric"><strong>16</strong><span>每格亮度变化(0~255 尺度,约 16 格走满量程)</span></div>
+<div class="metric"><strong>5</strong><span>按一下按键,LED 闪的次数</span></div>
+</div>
+<nav aria-label="文章目录"><strong>阅读导航</strong><ol>
+<li><a href="#goal">目标与最终行为</a></li>
+<li><a href="#hardware">硬件与接线</a></li>
+<li><a href="#encoder">编码器原理与查表解码</a></li>
+<li><a href="#design">亮度、按键与闪烁的设计</a></li>
+<li><a href="#code">最终代码</a></li>
+<li><a href="#toolchain">开发与烧录环境</a></li>
+<li><a href="#pitfalls">踩坑记录</a></li>
+<li><a href="#debug">DAPLink 在线诊断方法</a></li>
+<li><a href="#verify">验证结果</a></li>
+<li><a href="#repro">复现手册</a></li>
+<li><a href="#refs">参考资料</a></li>
+</ol></nav>
+
+<section id="goal">
+<h2>1. 目标与最终行为</h2>
+<p>用微雪 Rotation Sensor 上的旋钮调节 Pico 板载 LED 的亮度。需求在过程中被明确成下面这样:无级调节,但有上下限,只在上下限之间活动。</p>
+<div class="table-wrap"><table>
+<tr><th>操作</th><th>效果</th></tr>
+<tr><td>上电</td><td>亮度回到 128(0~255 尺度,经过亮度曲线校正后大约是人眼感知的一半)</td></tr>
+<tr><td>顺时针拧一格</td><td>亮度 <strong>+16</strong></td></tr>
+<tr><td>逆时针拧一格</td><td>亮度 <strong>−16</strong></td></tr>
+<tr><td>拧到头</td><td>停在 0 或 255,不会绕回另一头</td></tr>
+<tr><td><strong>按一下按键</strong>(按下去再松开)</td><td>LED 先灭,然后闪 <strong>5 下</strong>(亮、灭各 100 ms),再回到原来的亮度;闪烁期间照常可以拧</td></tr>
+</table></div>
+<h3>1.1 四个版本的迭代</h3>
+<div class="table-wrap"><table>
+<tr><th>版本</th><th>主要内容</th><th>结果与改动原因</th></tr>
+<tr><td>v1</td><td>中断回调解码、按键开关灯、外接 LED 在 GP15、每格 12</td><td>能编译能烧录,但手拧会丢约一半脉冲;按键开关让人以为旋钮坏了</td></tr>
+<tr><td>v2</td><td>改用板载 LED(GP25)</td><td>确认用的是板上自带的那颗 LED,不用外接</td></tr>
+<tr><td>v3</td><td>改成 100 µs 轮询解码、去掉按键、顺时针设为变亮</td><td>每个脉冲都数到;但每格变化太小,感觉不出来</td></tr>
+<tr><td>v4(最终)</td><td>每格 16、亮度平方曲线、按一下闪 5 下</td><td>最终定义的行为;亲手试用通过</td></tr>
+</table></div>
+</section>
+
+<section id="hardware">
+<h2>2. 硬件与接线</h2>
+<h3>2.1 物料</h3>
+<ul>
+<li><strong>Raspberry Pi Pico</strong>(RP2040,Cortex-M0+ 双核,板载 LED 在 GP25;调试器读到的是 RP2040 rev2、2 MiB W25Q16JV)</li>
+<li><strong>微雪 Rotation Sensor</strong>:增量式旋转编码器,一圈 20 个脉冲,工作电压 3.0~5.3V,引脚 VCC / GND / SIA / SIB / SW(SW 是编码器轴上的按键)。模块<strong>自带上拉电阻</strong>:把 Pico 的内部下拉强行打开,三根信号线仍然是高电平</li>
+<li><strong>DAPLink</strong>(CMSIS-DAP v2,VID:PID <code>0x0d28:0x0204</code>,固件 2.1.0),负责烧录、供电和在线诊断,自己还带一个串口</li>
+<li>一根 USB 线(电脑 &rarr; DAPLink),杜邦线若干</li>
+</ul>
+<h3>2.2 编码器接线</h3>
+<div class="table-wrap"><table>
+<tr><th>编码器</th><th>Pico</th><th>排针物理脚</th><th>程序里的名字</th></tr>
+<tr><td>VCC</td><td>3.3V</td><td>36</td><td>&mdash;</td></tr>
+<tr><td>GND</td><td>GND</td><td>38</td><td>&mdash;</td></tr>
+<tr><td>SIA</td><td><strong>GP26</strong></td><td>31</td><td><code>ENC_A</code></td></tr>
+<tr><td>SIB</td><td><strong>GP27</strong></td><td>32</td><td><code>ENC_B</code></td></tr>
+<tr><td>SW</td><td><strong>GP22</strong></td><td>29</td><td><code>ENC_SW</code></td></tr>
+</table></div>
+<h3>2.3 DAPLink 接线与整条链路</h3>
+<p>DAPLink 的 SWDIO、SWCLK、GND 接 Pico 底部一排三个调试焊盘(SWDIO / GND / SWCLK),Pico 的电取自 DAPLink 的 3.3V。整条链路只有一根 USB 线:</p>
+<pre><code>电脑 &mdash;USB&mdash;&gt; DAPLink &mdash;(SWDIO / SWCLK / GND / 3.3V)&mdash;&gt; Pico &mdash;(5 根杜邦线)&mdash;&gt; 编码器</code></pre>
+<div class="note">Pico 自己不接电脑 USB,所以它的 USB 串口(<code>Serial</code>)在电脑上根本看不到;电脑上唯一的串口 <code>/dev/cu.usbmodem*</code> 是 DAPLink 自己的。想在电脑上看 Pico 打印的数值,要么再找一根线接 Pico,要么把输出改走 DAPLink 的 UART。</div>
+</section>
+
+<section id="encoder">
+<h2>3. 编码器原理与查表解码</h2>
+<h3>3.1 它输出的是什么</h3>
+<p>这是<strong>增量式</strong>编码器,不是电位器:没有绝对角度,只在转动时发出一串脉冲。SIA、SIB 两路相位相差 90°,拧过一格(一个卡点)两路一共产生 <strong>4 个边沿</strong>,一圈 20 格。停在卡点上时两路都是高电平。因为它只给"相对变化",亮度必须存在程序里,上电回到默认值。</p>
+<h3>3.2 查表解码</h3>
+<p>把两路信号合成一个 2 位状态 <code>(A &lt;&lt; 1) | B</code>,再用"<strong>上一状态、当前状态</strong>"拼成 4 位下标去查一张 16 项的表,直接得到 <code>+1</code>、<code>−1</code> 或 <code>0</code>:</p>
+<pre><code>const int8_t QUAD_TABLE[16] = {0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0};
+// 下标 = (上一状态 &lt;&lt; 2) | 当前状态</code></pre>
+<p>下面是<b>实测</b>到的两个方向(这是确定"顺时针"到底是哪路先变低的依据):</p>
+<div class="table-wrap"><table>
+<tr><th colspan="5">顺时针(实测:SIA 先变低)&rarr; 每个边沿 −1</th></tr>
+<tr><th>步骤</th><th>A (SIA)</th><th>B (SIB)</th><th>查表下标</th><th>表值</th></tr>
+<tr><td>停在卡点上</td><td>1</td><td>1</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>1</td><td>0</td><td>1</td><td>13</td><td>−1</td></tr>
+<tr><td>2</td><td>0</td><td>0</td><td>4</td><td>−1</td></tr>
+<tr><td>3</td><td>1</td><td>0</td><td>2</td><td>−1</td></tr>
+<tr><td>4</td><td>1</td><td>1</td><td>11</td><td>−1</td></tr>
+<tr><th colspan="5">逆时针(SIB 先变低)&rarr; 每个边沿 +1</th></tr>
+<tr><td>1</td><td>1</td><td>0</td><td>14</td><td>+1</td></tr>
+<tr><td>2</td><td>0</td><td>0</td><td>8</td><td>+1</td></tr>
+<tr><td>3</td><td>0</td><td>1</td><td>1</td><td>+1</td></tr>
+<tr><td>4</td><td>1</td><td>1</td><td>7</td><td>+1</td></tr>
+</table></div>
+<p>查表的好处是天然抗抖动:触点在某一个边沿附近来回弹,得到的是一串交替的 +1 / −1,净效果为零;两路在一次读取之间同时变了,查出来是 0,不会乱计数。</p>
+<h3>3.3 为什么用轮询而不是中断</h3>
+<p>v1 用的是 <code>attachInterrupt(pin, isr, CHANGE)</code>,在回调里读两路电平再查表。思路没错,但在这个内核上<strong>手拧会丢掉大约一半的边沿</strong>(数据和细节见第 6 节第 4 条)。改成在 <code>loop()</code> 里每 100 µs 读一次两路电平之后,注入的脉冲和手拧都全部数对。</p>
+<div class="note">这个内核里 <code>delayMicroseconds()</code> 是忙等(<code>wait_us()</code>),不会把 CPU 让出去,所以 <code>loop()</code> 能稳定地每 100 µs 左右跑一圈。手拧时相邻两个边沿最快也有 1 ms 以上,远大于轮询周期。</div>
+</section>
+
+<section id="design">
+<h2>4. 亮度、按键与闪烁的设计</h2>
+<h3>4.1 亮度:每格 16,带上下限</h3>
+<p>亮度是 0~255 的整数,每个边沿变化 <code>STEP × DIRECTION = 4 × (−1)</code>,所以顺时针一格是 +16,约 16 格从最暗走到最亮。<code>constrain()</code> 把它夹在 0 和 255 之间。方向留了一个开关:实测顺时针是"A 先变低",查表得 −1,所以 <code>DIRECTION</code> 设成 −1 让顺时针变亮。</p>
+<h3>4.2 亮度曲线校正:解决"拧了没感觉"</h3>
+<p>人眼对亮度是非线性的。PWM 占空比按比例变化时,亮的那一半几乎看不出变化。程序在 <code>setup()</code> 里算一张 256 项的表,把亮度按<strong>平方</strong>映射成 PWM 值,让每一格的变化看起来差不多大:</p>
+<pre><code>ledTable[i] = (uint8_t)((i * i + 127) / 255);
+// 128 -&gt; 64    144 -&gt; 81    208 -&gt; 170    255 -&gt; 255</code></pre>
+<p>这个内核的 <code>analogWrite(pin, v)</code> 是 8 位 PWM(周期 2 ms,约 500 Hz),内部把 v/255 换算成 0~1001 的比较值,所以 128 对应的输出电平是 251,144 对应 317。</p>
+<h3>4.3 按键:按下去再松开算一次</h3>
+<p>新电平要稳定 30 ms 才算数(滤掉机械抖动),在<strong>松开</strong>的那一刻返回一次"按了一下"。</p>
+<h3>4.4 闪烁:不阻塞的状态机</h3>
+<p>闪烁没有用 <code>delay()</code> 硬等,而是用 <code>millis()</code> 做的半拍状态机:每 100 ms 翻转一次亮灭,数满 5 个"亮"半拍后结束并恢复原亮度。这样闪烁的 1 秒多里 <code>loop()</code> 仍在每 100 µs 轮询编码器,期间拧旋钮不会丢步,亮度先记下来,闪烁结束后显示。</p>
+</section>
+
+<section id="code">
+<h2>5. 最终代码</h2>
+<p>下面是工程里的 <code>rotary_dimmer.ino</code> 原文(由脚本从文件直接嵌入,保证与工程一致):</p>
+<pre><code>// 旋转编码器调节 LED 亮度 —— Raspberry Pi Pico（Arduino Mbed OS RP2040 内核）
+//
+// 顺时针拧一格：变亮；逆时针拧一格：变暗；拧到头就停在最亮或最暗。
+// 按一下编码器上的按键（按下去再松开）：LED 闪 5 下，然后回到原来的亮度。
+// LED 用的是 Pico 板子上自带的那颗，不需要另外接线。
+//
+// 接线（与微雪 Wiki 一致，括号里是 Pico 排针上的物理引脚号）：
+//   编码器 VCC -&gt; 3.3V(36)    GND -&gt; GND(38)
+//   编码器 SIA -&gt; GP26(31)    SIB -&gt; GP27(32)    SW -&gt; GP22(29)
+//
+// 编码器用高速轮询解码：这个内核里中断回调跟不上手拧的速度，实测会丢掉大约一半的脉冲。
+
+const int ENC_A = 26;    // SIA
+const int ENC_B = 27;    // SIB
+const int ENC_SW = 22;   // 编码器上的按键
+const int LED_PIN = LED_BUILTIN;  // 板载 LED（GP25）；想用外接 LED 就改成引脚号，比如 15
+
+const int STEP = 4;        // 每个编码器计数改变多少亮度（0~255），转一格是 4 个计数
+const int DIRECTION = -1;  // -1 = 顺时针变亮（按实测）；想反过来就改成 1
+
+const int BLINK_TIMES = 5;      // 按一下闪几次
+const int BLINK_HALF_MS = 100;  // 每次闪烁里"亮"和"灭"各占多少毫秒
+
+// 两路信号合成一个 2 位状态，用 (上一状态, 当前状态) 查这张表：
+// +1 / -1 是转动方向，0 表示触点抖动或非法跳变，不计数
+const int8_t QUAD_TABLE[16] = {0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0};
+
+// 人眼对亮度是非线性的：PWM 占空比按比例变化时，亮的那一半几乎看不出变化。
+// 这张表把亮度 0~255 按"平方"映射成 PWM 值，让每一格的变化看起来差不多大。
+uint8_t ledTable[256];
+
+int encoderState;       // 编码器两路信号上一次读到的状态
+int brightness = 128;   // 当前亮度（0~255）
+
+int swRaw = HIGH;      // 按键最近一次读到的电平
+int swStable = HIGH;   // 已经稳定下来的电平
+unsigned long swChangedAt = 0;
+
+bool blinking = false;
+int blinksLeft = 0;
+bool blinkOn = false;
+unsigned long blinkChangedAt = 0;
+
+void show() {
+  analogWrite(LED_PIN, ledTable[brightness]);
+}
+
+void setup() {
+  for (int i = 0; i &lt; 256; i++) {
+    ledTable[i] = (uint8_t)((i * i + 127) / 255);
+  }
+
+  pinMode(ENC_A, INPUT_PULLUP);
+  pinMode(ENC_B, INPUT_PULLUP);
+  pinMode(ENC_SW, INPUT_PULLUP);
+  encoderState = (digitalRead(ENC_A) &lt;&lt; 1) | digitalRead(ENC_B);
+  swRaw = swStable = digitalRead(ENC_SW);
+
+  show();
+}
+
+// 按键"按下去再松开"算一次，在松开的那一刻返回 true；新电平稳定 30ms 才算数，滤掉抖动
+bool buttonClicked() {
+  int now = digitalRead(ENC_SW);
+  if (now != swRaw) {
+    swRaw = now;
+    swChangedAt = millis();
+  } else if (now != swStable &amp;&amp; millis() - swChangedAt &gt;= 30) {
+    swStable = now;
+    return now == HIGH;
+  }
+  return false;
+}
+
+void loop() {
+  unsigned long nowMs = millis();
+
+  int now = (digitalRead(ENC_A) &lt;&lt; 1) | digitalRead(ENC_B);
+  if (now != encoderState) {
+    brightness = constrain(brightness + QUAD_TABLE[(encoderState &lt;&lt; 2) | now] * STEP * DIRECTION, 0, 255);
+    encoderState = now;
+    if (!blinking) show();
+  }
+
+  if (buttonClicked()) {
+    // 重新开始一轮闪烁：先灭掉，半拍之后再亮
+    blinking = true;
+    blinksLeft = BLINK_TIMES;
+    blinkOn = false;
+    blinkChangedAt = nowMs;
+    analogWrite(LED_PIN, 0);
+  }
+
+  if (blinking &amp;&amp; nowMs - blinkChangedAt &gt;= (unsigned long)BLINK_HALF_MS) {
+    blinkChangedAt = nowMs;
+    if (blinkOn) {
+      // 亮完半拍就灭掉；次数用完则结束闪烁
+      analogWrite(LED_PIN, 0);
+      blinkOn = false;
+      blinksLeft--;
+      if (blinksLeft == 0) blinking = false;
+    } else {
+      analogWrite(LED_PIN, ledTable[255]);
+      blinkOn = true;
+    }
+    if (!blinking) show();  // 结束后回到原来的亮度
+  }
+
+  delayMicroseconds(100);
+}</code></pre>
+</section>
+
+<section id="toolchain">
+<h2>6. 开发与烧录环境</h2>
+<h3>6.1 用了什么</h3>
+<div class="table-wrap"><table>
+<tr><th>项目</th><th>用的是什么</th><th>说明</th></tr>
+<tr><td>语言 / 框架</td><td>Arduino C++(.ino),内核 <code>arduino:mbed_rp2040</code> 4.6.0</td><td>明确不用 MicroPython。动手时只查到 Arduino 的 Pico 内核,就用了它;后来才发现机器上还装着 pico-sdk 2.0.0(见本节末"和 pico-sdk 工程的关系")</td></tr>
+<tr><td>编译</td><td><code>arduino-cli</code>(Homebrew)</td><td><code>arduino-cli compile --fqbn arduino:mbed_rp2040:pico --output-dir build .</code></td></tr>
+<tr><td>编译器</td><td>Arduino 自带的 GCC 7.2.1(x86_64,走 Rosetta)</td><td>PATH 里没有别的 arm-none-eabi 工具链;<code>~/.pico-sdk</code> 下另有一套 GCC 13.2,不在 PATH 里,见 6.1.1</td></tr>
+<tr><td>烧录</td><td>OpenOCD v0.12.0-esp32(ESP32 的 Arduino 包自带,原生 arm64)</td><td>Arduino 自带的 <code>openocd 0.11.0-arduino2</code> <strong>没有 CMSIS-DAP 驱动,也没有 RP2040 支持</strong>,用不了</td></tr>
+<tr><td>调试器</td><td>DAPLink CMSIS-DAP v2</td><td>SWD 接口,2 MHz 时钟</td></tr>
+</table></div>
+<p>最终固件占用 Flash 94,832 字节(4%),全局变量 43,116 字节(15%)。</p>
+<h3>6.1.1 和 pico-sdk 工程的关系</h3>
+<div class="warn"><strong>更正。</strong>这台 Mac 上其实装着完整的 pico-sdk 工具链,都在 <code>~/.pico-sdk/</code> 下:Pico SDK 2.0.0、ARM GCC 13.2 Rel1、OpenOCD 0.12.0+dev、picotool 2.0.0。同级的 <code>pico-helloworld</code>、<code>pico-ld2411</code> 两个工程用的就是这一套(CMake + Ninja,同样用 DAP 烧录,路径见 <code>pico-ld2411/AGENTS.md</code>)。本工程做成 Arduino 版,只是因为动手时没找到它。</div>
+<p>要把这套做法搬进 pico-sdk 工程时,分三类看:</p>
+<div class="table-wrap"><table>
+<tr><th>类别</th><th>内容</th><th>说明</th></tr>
+<tr><td>可以直接搬</td><td>查表解码(状态编码和那张 16 项表与框架无关)、每格计数与上下限、平方亮度表、不阻塞的闪烁状态机、按键 30 ms 稳定判按</td><td>纯逻辑,不依赖 Arduino API</td></tr>
+<tr><td>可以直接搬</td><td>第 8 节的全部诊断方法</td><td>都是 RP2040 寄存器层面的,通过调试器进行,与目标固件用什么框架无关</td></tr>
+<tr><td>要重新验证</td><td>第 7 节第 1、2、4 条:宏撞名、<code>attachInterrupt()</code> 重置上拉、中断回调丢脉冲</td><td>这三条是 <code>arduino:mbed_rp2040</code> 4.6.0 这个内核的行为。pico-sdk 里对应的是 <code>gpio_set_pulls()</code>、<code>gpio_get_all()</code>、<code>gpio_set_irq_enabled_with_callback()</code> 等原生 API,中断回调在那边会不会丢脉冲<strong>没有测过</strong>;拿不准时先用第 8.3 节的注入法量一下</td></tr>
+<tr><td>可以换掉</td><td>烧录用的 OpenOCD</td><td>可以直接用 <code>~/.pico-sdk/openocd/0.12.0+dev/</code> 下那份(<code>-f interface/cmsis-dap.cfg -f target/rp2040.cfg</code>),不必用 ESP32 包里的</td></tr>
+</table></div>
+<h3>6.2 烧录流程</h3>
+<p>OpenOCD 的步骤是:先把两个核<strong>复位并停在复位向量上</strong>(已知状态),再写入、校验,最后复位运行:</p>
+<pre><code>init
+reset halt                       # 先复位并暂停,避免在运行中的固件上直接暂停
+flash write_image erase x.elf    # 写入
+verify_image x.elf               # 校验
+reset run                        # 复位并运行
+shutdown</code></pre>
+<div class="warn">整段必须包在 <code>catch</code> 里:任何一步失败都要先把板子 <code>reset run</code> 再报错。否则板子可能被留在"暂停"状态,看起来就像没烧上(这次排查时真的因此停了约 10 分钟,见第 7 节第 3 条)。</div>
+<h3>6.3 一键编译并烧录的脚本</h3>
+<p>工程里的 <code>flash_dap.sh</code>(原文嵌入):</p>
+<pre><code>#!/bin/bash
+# 用 CMSIS-DAP（DAPLink 等调试器）通过 SWD 给 Raspberry Pi Pico 编译并烧录本工程。
+#
+# 用法：
+#   ./flash_dap.sh             编译并烧录
+#   ./flash_dap.sh --no-build  不编译，直接烧录上一次的 build/&lt;工程名&gt;.ino.elf
+#
+# 接线：DAP 的 SWDIO、SWCLK、GND 分别接 Pico 底部的 SWDIO、SWCLK、GND 调试焊盘，
+#       Pico 需要单独供电（接 USB，或由 DAP 供 3.3V）。
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" &amp;&amp; pwd)"
+name="$(basename "$here")"
+build=1
+if [ "${1:-}" = "--no-build" ]; then
+  build=0
+fi
+
+# 用 ESP32 Arduino 包里自带的 OpenOCD：它带 CMSIS-DAP 驱动和 RP2040 支持，
+# 而 Arduino 自带的那份 openocd/0.11.0-arduino2 两样都没有。
+openocd_dir="$(ls -d "$HOME"/Library/Arduino15/packages/*/tools/openocd-esp32/*/ 2&gt;/dev/null | sort | tail -1 || true)"
+if [ -z "$openocd_dir" ] || [ ! -x "${openocd_dir}bin/openocd" ]; then
+  echo "找不到可用的 OpenOCD（需要 ESP32 Arduino 包里的 openocd-esp32）" &gt;&amp;2
+  exit 1
+fi
+
+if [ "$build" = 1 ]; then
+  arduino-cli compile --fqbn arduino:mbed_rp2040:pico --output-dir "$here/build" "$here"
+fi
+
+elf="$here/build/$name.ino.elf"
+if [ ! -f "$elf" ]; then
+  echo "找不到 $elf，请去掉 --no-build 再运行一次" &gt;&amp;2
+  exit 1
+fi
+
+# OpenOCD 的步骤：先把核复位并暂停到已知状态，再写入、校验，最后复位运行。
+# 任何一步失败都会先把板子复位回运行状态再报错，避免把板子留在暂停状态。
+cfg="$(mktemp -t flash_dap)"
+trap 'rm -f "$cfg"' EXIT
+cat &gt; "$cfg" &lt;&lt;'EOF'
+init
+if {[catch {
+    reset halt
+    echo "** Programming Started **"
+    flash write_image erase $elf
+    echo "** Programming Finished **"
+    verify_image $elf
+    echo "** Verified OK **"
+    echo "** Resetting Target **"
+    reset run
+} err]} {
+    echo "** FLASH FAILED: $err **"
+    catch { reset run }
+    error "flash failed: $err"
+}
+echo "FLASH_OK"
+shutdown
+EOF
+
+echo "&gt;&gt;&gt; 烧录 $elf"
+# adapter speed 2000 = SWD 时钟 2 MHz，不设的话 OpenOCD 会用很慢的 100 kHz
+out="$("${openocd_dir}bin/openocd" -s "${openocd_dir}share/openocd/scripts" \
+  -f interface/cmsis-dap.cfg -c "adapter speed 2000" -f target/rp2040.cfg \
+  -c "set elf {$elf}" -f "$cfg" 2&gt;&amp;1)" || {
+  printf '%s\n' "$out"
+  exit 1
+}
+printf '%s\n' "$out" | grep -v -E '^(Licensed under GNU|For bug reports|[[:space:]]+http://openocd\.org)'
+grep -q '^FLASH_OK$' &lt;&lt;&lt; "$out" || {
+  echo "烧录失败" &gt;&amp;2
+  exit 1
+}
+echo "烧录成功"</code></pre>
+<p>用法:<code>./flash_dap.sh</code> 编译并烧录,<code>./flash_dap.sh --no-build</code> 直接烧上一次编译出的 <code>build/rotary_dimmer.ino.elf</code>。</p>
+<div class="note">没有调试器时的另一条路:按住 Pico 上的 BOOTSEL 再插 USB,把 <code>rotary_dimmer.ino.uf2</code> 拖进弹出的 RPI-RP2 盘。这需要 Pico 自己接一根 USB 线。</div>
+</section>
+
+<section id="pitfalls">
+<h2>7. 踩坑记录</h2>
+<p>按遇到的先后排列。每一条都是实际发生过的,附现象、原因和解决办法。</p>
+<ol>
+<li><strong>常量名和内核的宏撞车。</strong>写了 <code>const int PIN_LED = 15;</code>,编译报 <code>expected unqualified-id before numeric constant</code>:内核的 <code>pins_arduino.h</code> 里已经有宏 <code>PIN_LED (25u)</code>。解决:引脚常量全部改名(<code>LED_PIN</code>、<code>ENC_A</code> 等)。这个错误只有在真实编译时才暴露,电脑上的模拟测试发现不了。</li>
+<li><strong><code>attachInterrupt()</code> 会把引脚的上拉重置掉。</strong>这个内核里它内部会 <code>new mbed::InterruptIn(pin)</code>,进而以 PullNone 初始化引脚;而这个移植里 PullNone 的实现是"上拉和下拉都打开"(PADS 寄存器 0x56),PullUp 才是只上拉(0x5a)。所以如果要用中断,必须<strong>先 <code>attachInterrupt</code> 再 <code>pinMode(pin, INPUT_PULLUP)</code></strong>。最终版不用中断了,这条只对还在用中断的代码有意义。</li>
+<li><strong>排查操作把板子暂停了约 10 分钟。</strong>第一次烧录写入和校验都通过了,但看现象觉得"没烧好"。做检查的脚本执行 <code>init; halt</code> 之后读寄存器报错,OpenOCD 直接退出,没有恢复运行,于是两个核一直被暂停,直到十分钟后才复位。教训:只读检查不要 <code>halt</code>;任何暂停过的脚本最后必须 <code>reset run</code>;有风险的步骤包在 <code>catch</code> 里。</li>
+<li><strong>中断解码手拧会丢一半脉冲。</strong>v1 在 <code>attachInterrupt(&hellip;, CHANGE)</code> 的回调里读两路电平查表。监听记录显示:实际拧了 6 格(24 个边沿都出现在引脚上),固件只累计了 12 个计数;边沿间隔大于约 50 ms 时才数得对,正常手速就不行。改成 <code>loop()</code> 里每 100 µs 轮询后,注入的脉冲(边沿间隔约 3、7、22 ms)和 3 秒拧 16 格都全部数对。内核里的确切原因没有继续深挖(回调被延迟执行,或中断被屏蔽了一段时间,都有可能),结论是:<strong>在这个内核上,读引脚电平的活不要放在中断回调里</strong>。</li>
+<li><strong>自作主张加了一个按键开关。</strong>需求里只有"拧",实现时加了一个"按一下开/关灯"。拧的时候碰到了按键,灯灭了,看起来就是"怎么拧都没用"。教训:没被要求的行为不要加。后来行为被明确定义成"按一下闪 5 下",才把按键加回去。</li>
+<li><strong>方向反了。</strong>一开始把 Wiki 的"正向旋转"波形当成顺时针,实测这个模块顺时针是 SIA 先变低。留了 <code>DIRECTION</code> 开关,改一个数字重烧即可。</li>
+<li><strong>寄存器偏移量凭记忆写错了两次。</strong>一次把 CLOCKS 的偏移记成 0x00 / 0x04(实际是 0x30 / 0x3c),得出"时钟停在 ROSC、主 PLL 已关闭"的错误结论;一次把 PADS_BANK0 的 GPIO0 记成从 0x00 开始(实际从 0x04 开始),得出"上拉没生效"的错误结论。两次都是对照 SDK 头文件才纠正过来。教训:偏移量一律从头文件里查,地址见第 8.5 节。</li>
+<li><strong>监听输出被攒着不写。</strong>让"现在拧旋钮"的同时监听引脚,监听任务却固定跑 4 分钟,而且输出接在 <code>sed</code> 管道后面,要到进程结束才落盘。结果 10 秒就拧完了,却要等满 4 分钟。改成:脚本里每条记录用 <code>open</code> / <code>puts</code> / <code>close</code> 追加写文件,用一个 stop 文件控制结束,只留一个时间上限兜底。</li>
+<li><strong>把 LED 自己的电平当成了信号变化。</strong>监听 <code>GPIO_IN</code> 时没把 GP25 屏蔽掉,LED 的 PWM 让"变化"每 10 ms 刷一条记录,4 秒刷了 355 KB 的无用日志。</li>
+<li><strong>管道让失败显示成成功。</strong>后台编译命令末尾接了 <code>| tail</code>,任务结束时显示的退出码是 <code>tail</code> 的 0,实际上编译已经失败。之后要么不接管道,要么去读日志确认。</li>
+</ol>
+</section>
+
+<section id="debug">
+<h2>8. DAPLink 在线诊断方法</h2>
+<p>整个过程最有复用价值的部分:没有示波器,只有一根 USB 线和一个 DAPLink,照样能把"信号到底有没有到 Pico"查清楚。原则只有一条:<strong>尽量只读,不要暂停 CPU</strong>。</p>
+<h3>8.1 只读查看:OpenOCD 脚本 + capture</h3>
+<p>OpenOCD 的 Tcl 脚本里,嵌套调用的输出要用 <code>capture</code> 才拿得到;变量地址先用 <code>arm-none-eabi-nm</code> 从 elf 里取(重新编译后会变):</p>
+<pre><code>OO=$(ls -d ~/Library/Arduino15/packages/*/tools/openocd-esp32/*/ | sort | tail -1)
+cat &gt; /tmp/peek.tcl &lt;&lt;'EOF'
+init
+echo "brightness: [capture "rp2040.core0 mdw 0x20000204 1"]"
+echo "GPIO levels: [capture "rp2040.core0 mdw 0xd0000004 1"]"
+shutdown
+EOF
+"${OO}bin/openocd" -s "${OO}share/openocd/scripts" \
+  -f interface/cmsis-dap.cfg -c "adapter speed 2000" -f target/rp2040.cfg -f /tmp/peek.tcl</code></pre>
+<h3>8.2 内部下拉电学测试:这根线到底接没接上</h3>
+<p>把某个引脚的 PADS 寄存器临时写成 <code>0x5e</code>(只开内部下拉)几十毫秒再读电平。仍然是高,说明有外部的东西在把它拉高(模块自带上拉,线是通的,模块有电);变低,说明什么都没接。测完写回 <code>0x5a</code>。这次用它确认了编码器的三根线都是接好的。</p>
+<h3>8.3 调试器注入脉冲:不靠手也能测解码</h3>
+<p>把 GP26 / GP27 临时切成 SIO 输出,由调试器按正交编码的顺序打出一格的波形,然后读亮度变没变。好处是速度和时序完全可控:</p>
+<pre><code>proc w {addr v} { catch {capture "rp2040.core0 mww $addr $v"} }
+proc pause {n} { for {set i 0} {$i &lt; $n} {incr i} { sleep 1 } }
+proc line {pin v} {
+    if {$v} { w 0xd0000014 [expr {1 &lt;&lt; $pin}] } else { w 0xd0000018 [expr {1 &lt;&lt; $pin}] }
+}
+init
+w 0x400140d4 0x05 ; w 0x400140dc 0x05          ;# FUNCSEL = SIO
+w 0xd0000014 [expr {(1&lt;&lt;26) | (1&lt;&lt;27)}]        ;# 先输出高(空闲电平)
+w 0xd0000024 [expr {(1&lt;&lt;26) | (1&lt;&lt;27)}]        ;# 打开输出
+line 26 0 ; pause 5 ; line 27 0 ; pause 5       ;# 顺时针一格:SIA 先变低
+line 26 1 ; pause 5 ; line 27 1 ; pause 5
+w 0xd0000028 [expr {(1&lt;&lt;26) | (1&lt;&lt;27)}]        ;# 恢复为输入
+shutdown</code></pre>
+<p>按键同理:把 GP22 切成输出并拉低 80 ms,再恢复成输入,就等于"按下去再松开"。</p>
+<h3>8.4 实时监听:边拧边看</h3>
+<p>脚本循环读引脚电平、亮度和 PWM 比较值,有变化就把一条记录追加写进文件;出现 stop 文件就结束,另设 10 分钟上限。长任务用后台方式跑,对方拧完立刻就能读记录。</p>
+<h3>8.5 这次用到的寄存器地址</h3>
+<div class="table-wrap"><table>
+<tr><th>地址</th><th>寄存器</th><th>用途</th></tr>
+<tr><td><code>0xd0000004</code></td><td>SIO <code>GPIO_IN</code></td><td>所有 GPIO 的输入电平,bit n 对应 GPn。看变化时要屏蔽 GP25(LED 自己的 PWM)</td></tr>
+<tr><td><code>0xd0000024</code> / <code>0xd0000028</code></td><td>SIO <code>GPIO_OE_SET</code> / <code>GPIO_OE_CLR</code></td><td>打开 / 关闭某个 GPIO 的输出</td></tr>
+<tr><td><code>0xd0000014</code> / <code>0xd0000018</code></td><td>SIO <code>GPIO_OUT_SET</code> / <code>GPIO_OUT_CLR</code></td><td>把某个 GPIO 输出置高 / 置低</td></tr>
+<tr><td><code>0x40014004 + 8n</code></td><td>IO_BANK0 <code>GPIOn_CTRL</code></td><td>引脚功能,低 5 位 FUNCSEL:5 = SIO(普通 GPIO),4 = PWM</td></tr>
+<tr><td><code>0x4001c004 + 4n</code></td><td>PADS_BANK0 <code>GPIOn</code></td><td>上下拉:<code>0x5a</code> 只上拉,<code>0x5e</code> 只下拉,<code>0x56</code> 两者都开(也是复位默认值)</td></tr>
+<tr><td><code>0x40050000 + 20s</code></td><td>PWM slice s:CSR、DIV、CTR、CC、TOP</td><td>GP25 是 slice 4 的通道 B,CC 寄存器在 <code>0x4005005c</code>,高 16 位是输出电平(0~1001,0 全灭、1001 全亮)</td></tr>
+<tr><td><code>0xe000edf0</code></td><td>DHCSR</td><td>core0 读到 <code>0x01000001</code> 是在正常运行;<code>0x00030003</code> 是被调试器暂停了</td></tr>
+<tr><td><code>0x40008030</code> / <code>0x4000803c</code></td><td>CLOCKS <code>CLK_REF_CTRL</code> / <code>CLK_SYS_CTRL</code></td><td>正常运行时是 <code>0x2</code>(外部晶振)/ <code>0x1</code>(主 PLL,125 MHz)</td></tr>
+</table></div>
+<div class="note">偏移量从 SDK 头文件里查:<code>&hellip;/TARGET_RP2040/pico-sdk/rp2040/hardware_regs/include/hardware/regs/*.h</code>(在 Arduino 内核的安装目录下)。比如 <code>PADS_BANK0</code> 的 GPIO0 从 0x04 开始,<code>CLK_REF_CTRL</code> 在 0x30。</div>
+</section>
+
+<section id="verify">
+<h2>9. 验证结果</h2>
+<h3>9.1 电脑上的逻辑测试(烧录之前)</h3>
+<p>用一套假的 Arduino API(时间按微秒模拟,信号变化在两次轮询之间生效)在电脑上跑<b>同一份</b> <code>.ino</code>:27 项检查,顺、逆时针两种方向设置各跑一遍,覆盖手速、很慢、快甩、触点抖动、上下限、两路同时跳变、完整闪烁序列、按键毛刺、闪烁过程中拧动。它在烧录之前拦下了一个真 bug:闪烁的"灭"那半拍漏了关灯,灯会一直亮着不闪。</p>
+<h3>9.2 板上注入测试(最终版固件)</h3>
+<div class="table-wrap"><table>
+<tr><th>动作</th><th>亮度</th><th>GP25 的 PWM 电平(0~1001)</th></tr>
+<tr><td>上电</td><td>128</td><td>251</td></tr>
+<tr><td>顺时针一格(边沿间隔约 20 ms、5 ms、1 ms 各测一次)</td><td>144</td><td>317</td></tr>
+<tr><td>拧回一格</td><td>128</td><td>251</td></tr>
+<tr><td>连续顺时针 5 格</td><td>208</td><td>667</td></tr>
+<tr><td>拧回 5 格</td><td>128</td><td>251</td></tr>
+<tr><td>按键按下 80 ms 后松开</td><td>128</td><td>251 &rarr; 0 &rarr; 1001 / 0 交替 5 轮 &rarr; 251</td></tr>
+</table></div>
+<h3>9.3 亲手试用(监听记录)</h3>
+<ul>
+<li>v3 固件:逆时针从 128 拧到 0,再顺时针拧到 192,其中 2.8 秒内拧了 16 格,<b>每一个边沿都数到了</b>,没有丢。</li>
+<li>v4 固件:110 秒内记录到 657 次变化,亮度把 0~255 整个范围都走了一遍,PWM 电平在 0 和 1001 之间来回(闪烁被正常触发)。试用结论:没问题。</li>
+</ul>
+<h3>9.4 烧录</h3>
+<p>每次写入后 <code>verify_image</code> 都通过;生成的 UF2 头部地址 <code>0x10000000</code>、family ID <code>0xe48bff56</code>(RP2040)。</p>
+</section>
+
+<section id="repro">
+<h2>10. 复现手册</h2>
+<h3>10.1 文件</h3>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>内容</th></tr>
+<tr><td><code>rotary_dimmer.ino</code></td><td>工程源码(第 5 节全文)</td></tr>
+<tr><td><code>flash_dap.sh</code></td><td>编译并用 DAPLink 烧录的脚本(第 6.3 节全文)</td></tr>
+<tr><td><code>rotary_dimmer.ino.uf2</code></td><td>编译好的固件,可以通过 BOOTSEL 拖盘烧录</td></tr>
+<tr><td><code>build/</code></td><td>编译产物(elf / hex / bin / uf2)</td></tr>
+</table></div>
+<h3>10.2 步骤</h3>
+<ol>
+<li>按第 2 节接好编码器和 DAPLink。</li>
+<li>把 DAPLink 插到电脑上。</li>
+<li>在工程文件夹里运行 <code>./flash_dap.sh</code>,看到"烧录成功"即可。</li>
+<li>上电时板载 LED 是中等亮度;顺时针拧变亮,逆时针拧变暗,按一下按键闪 5 下。</li>
+</ol>
+<h3>10.3 可调参数</h3>
+<div class="table-wrap"><table>
+<tr><th>参数</th><th>当前值</th><th>作用</th></tr>
+<tr><td><code>STEP</code></td><td>4</td><td>每个编码器计数改变多少亮度;一格是 4 个计数,所以每格 16</td></tr>
+<tr><td><code>DIRECTION</code></td><td>−1</td><td>−1 是顺时针变亮,改成 1 就反过来</td></tr>
+<tr><td><code>BLINK_TIMES</code></td><td>5</td><td>按一下闪几次</td></tr>
+<tr><td><code>BLINK_HALF_MS</code></td><td>100</td><td>闪烁时亮、灭各占多少毫秒</td></tr>
+<tr><td><code>ledTable</code> 的公式</td><td>平方</td><td>亮度曲线;改成线性就写 <code>ledTable[i] = i</code></td></tr>
+<tr><td><code>LED_PIN</code></td><td><code>LED_BUILTIN</code></td><td>板载 LED 是 GP25;外接 LED 改成对应引脚号并串 220&Omega;~1k&Omega; 电阻</td></tr>
+</table></div>
+</section>
+
+<section id="refs">
+<h2>11. 参考资料</h2>
+<ul>
+<li>微雪 Wiki:Rotation Sensor &mdash; <a href="https://www.waveshare.net/wiki/Rotation_Sensor">https://www.waveshare.net/wiki/Rotation_Sensor</a>(引脚定义、正反转波形图、Pico 接线表、官方例程下载)。官方例程(Python 版和 C 版)的解码思路是"一路出现下降沿时读另一路的电平判方向,每格记 1 次",和本文的查表法是同一个原理,区别只是本文按全正交每格记 4 次。</li>
+<li>RP2040 Datasheet &mdash; <a href="https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf">datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf</a>(GPIO、PWM、PADS、调试寄存器)</li>
+<li>ArduinoCore-mbed &mdash; <a href="https://github.com/arduino/ArduinoCore-mbed">github.com/arduino/ArduinoCore-mbed</a>(<code>wiring_digital.cpp</code>、<code>Interrupts.cpp</code>、<code>wiring_analog.cpp</code> 的实现都在这里)</li>
+<li>OpenOCD 文档 &mdash; <a href="https://openocd.org/doc/html/">openocd.org/doc/html</a></li>
+<li>arduino-cli &mdash; <a href="https://arduino.github.io/arduino-cli/">arduino.github.io/arduino-cli</a></li>
+<li>库内相关:<a href="stm32g431-jy901-gun-pointer.html#i2c-debug">STM32G431 空中枪指针全记录 §4 远程诊断方法学</a>(用 SWD 读寄存器 + 上下拉试探做电气诊断,是同一类方法在 STM32 上的应用)</li>
+</ul>
+</section>
+
+<div class="footer">记录于 2026-11-25 &nbsp;·&nbsp; Pico + 微雪旋转编码器调光 &nbsp;·&nbsp; <a href="index.html">&larr; 返回 embedded 分类</a></div>
+</main>
+</body>
+</html>

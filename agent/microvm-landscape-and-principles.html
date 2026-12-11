@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="microVM 全景与原理：开源实现源码调研（Firecracker / Cloud Hypervisor / libkrun / runc / crun），三端适配策略与快速体验路径。">
+<title>microVM 全景与原理：开源实现源码调研</title>
+<style>
+  :root {
+    --bg: #0f0f12;
+    --surface: #1a1a1f;
+    --surface-hover: #222228;
+    --text: #e8e8ec;
+    --text-secondary: #9ca3af;
+    --accent: #818cf8;
+    --accent-2: #a78bfa;
+    --accent-soft: rgba(129, 140, 248, 0.12);
+    --border: rgba(255, 255, 255, 0.08);
+    --code-bg: #131316;
+    --success: #6ee7b7;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.8;
+    -webkit-font-smoothing: antialiased;
+  }
+  .bg-glow {
+    position: fixed;
+    width: 560px;
+    height: 560px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.14) 0%, transparent 70%);
+    top: -200px;
+    right: -200px;
+    pointer-events: none;
+  }
+  .container { max-width: 880px; margin: 0 auto; padding: 0 24px; position: relative; }
+  .hero { padding: 72px 0 36px; border-bottom: 1px solid var(--border); }
+  .eyebrow { color: var(--accent); font-size: 0.82em; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; }
+  h1 { margin: 12px 0 18px; font-size: 2.25em; line-height: 1.35; letter-spacing: -0.025em; }
+  .hero > p { max-width: 720px; color: var(--text-secondary); font-size: 1.08em; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 14px; }
+  .badge { padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); background: var(--surface); font-size: 0.78em; }
+  .meta { color: var(--text-secondary); font-size: 0.86em; }
+  main { padding: 36px 0 64px; }
+  section { scroll-margin-top: 24px; }
+  h2 { margin: 48px 0 18px; padding-bottom: 10px; border-bottom: 1px solid var(--border); font-size: 1.45em; line-height: 1.4; }
+  h3 { margin: 30px 0 12px; font-size: 1.12em; }
+  p { margin: 0 0 16px; }
+  ul, ol { margin: 12px 0 18px; padding-left: 24px; }
+  li { margin-bottom: 8px; }
+  strong { color: #f4f4f6; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.88em;
+    color: #d4d4d8;
+  }
+  pre {
+    margin: 18px 0 22px;
+    padding: 18px 20px;
+    overflow-x: auto;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    line-height: 1.6;
+  }
+  pre code { padding: 0; background: transparent; font-size: 0.84em; white-space: pre; }
+  .summary {
+    margin: 26px 0;
+    padding: 22px 24px;
+    background: linear-gradient(135deg, var(--accent-soft), rgba(167, 139, 250, 0.05));
+    border: 1px solid rgba(129, 140, 248, 0.25);
+    border-radius: 12px;
+  }
+  .summary h2 { margin: 0 0 12px; padding: 0; border: 0; color: var(--accent); font-size: 1.08em; }
+  .summary p:last-child, .summary ul:last-child { margin-bottom: 0; }
+  .big-idea { font-size: 1.12em; line-height: 1.75; }
+  .toc { padding: 16px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .toc strong { display: block; margin-bottom: 8px; }
+  .toc ol { margin: 0; columns: 2; column-gap: 36px; }
+  .toc li { break-inside: avoid; margin-bottom: 5px; font-size: 0.9em; }
+  .stack { display: grid; gap: 10px; margin: 22px 0; }
+  .layer { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: center; padding: 16px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .layer-name { color: var(--accent); font-weight: 650; }
+  .layer p { margin: 0; color: var(--text-secondary); }
+  .table-wrap { overflow-x: auto; margin: 20px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.93em; }
+  th, td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface); color: var(--text-secondary); font-weight: 600; }
+  .callout { margin: 20px 0; padding: 16px 20px; background: var(--surface); border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; }
+  .callout p:last-child { margin-bottom: 0; }
+  .warn { border-left-color: #fbbf24; }
+  .warn .callout-title { color: #fbbf24; font-weight: 650; }
+  .steps { display: grid; gap: 12px; margin: 20px 0; }
+  .step { display: grid; grid-template-columns: 38px 1fr; gap: 14px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .step-number { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .step h3 { margin: 1px 0 5px; font-size: 1em; }
+  .step p { margin: 0; color: var(--text-secondary); }
+  .refs li { margin-bottom: 10px; }
+  .footer { display: flex; justify-content: space-between; gap: 16px; padding: 26px 0 34px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 0.84em; }
+  @media (max-width: 680px) {
+    .hero { padding-top: 52px; }
+    h1 { font-size: 1.7em; }
+    h2 { font-size: 1.28em; }
+    .toc ol { columns: 1; }
+    .layer { grid-template-columns: 1fr; gap: 4px; }
+    .footer { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+<div class="container">
+  <header class="hero">
+    <div class="eyebrow">Sandbox · Virtualization</div>
+    <h1>microVM 全景与原理<br>开源实现源码调研</h1>
+    <p>从「microVM 是什么」到 Firecracker 源码里的 KVM 三板斧，再到 runc/crun/krun 的 OCI 运行时插槽，以及 Linux / macOS / Windows 三端适配策略——一次调研的完整沉淀。</p>
+    <div class="badges">
+      <span class="badge">Firecracker</span>
+      <span class="badge">libkrun</span>
+      <span class="badge">KVM / HVF / WHP</span>
+      <span class="badge">源码导读</span>
+      <span class="badge">约 15 分钟</span>
+    </div>
+    <div class="meta">整理日期：2026-12-02 ｜ 姊妹篇：<a href="agent-microvm-scheme-tradeoff.html">LLM Agent 应用的 microVM 方案评估</a></div>
+  </header>
+
+  <main>
+    <div class="summary">
+      <h2>一句话结论</h2>
+      <p class="big-idea"><strong>microVM = 独立内核的轻量级虚拟机。</strong>原理没有魔法：<strong>KVM ioctl 三板斧（CREATE_VM → 填内存 → KVM_RUN）+ 一条极瘦的退出事件处理循环 + 几个手写 virtio 设备模型 + 四层安全加固，再用快照把冷启动砍到毫秒级。</strong></p>
+      <p>它把容器的启动速度和 VM 的隔离强度合体：~125ms 启动、&lt;5MB 内存开销、独立内核。读原理就看 Firecracker，跨三端就盯 libkrun，产品化体验先试 Docker Sandboxes。</p>
+    </div>
+
+    <nav class="toc" aria-label="文章目录">
+      <strong>目录</strong>
+      <ol>
+        <li><a href="#what">microVM 是什么</a></li>
+        <li><a href="#landscape">开源实现全景</a></li>
+        <li><a href="#firecracker">Firecracker 源码调研结论</a></li>
+        <li><a href="#oci">runc / crun / krun：OCI 运行时插槽</a></li>
+        <li><a href="#cross-platform">三端适配策略</a></li>
+        <li><a href="#experience">快速体验路径</a></li>
+        <li><a href="#reading">读码路线</a></li>
+        <li><a href="#pitfalls">关键陷阱集</a></li>
+      </ol>
+    </nav>
+
+    <section id="what">
+      <h2>1. microVM 是什么？</h2>
+      <p>普通 VM 要模拟 BIOS、老式网卡、磁盘控制器等一整套历史包袱硬件，所以又慢又重；microVM 把虚拟机监视器（VMM）砍到只剩骨架——直接把 Linux 内核加载进内存启动，设备全用 virtio 半虚拟化，靠 Linux 内核的 KVM 做硬件加速。</p>
+      <div class="table-wrap">
+        <table>
+          <tr><th></th><th>普通容器</th><th>microVM</th><th>传统 VM</th></tr>
+          <tr><td><strong>内核</strong></td><td>与宿主机共享</td><td>每个 VM 独立内核</td><td>独立内核</td></tr>
+          <tr><td><strong>隔离强度</strong></td><td>弱（内核漏洞可逃逸）</td><td>强（硬件虚拟化隔离）</td><td>最强</td></tr>
+          <tr><td><strong>启动速度</strong></td><td>毫秒级</td><td>~125ms</td><td>几十秒</td></tr>
+          <tr><td><strong>内存开销</strong></td><td>~0</td><td>&lt;5MB/VM</td><td>GB 级</td></tr>
+          <tr><td><strong>镜像体积</strong></td><td>MB</td><td>MB（内核 + rootfs）</td><td>GB</td></tr>
+        </table>
+      </div>
+      <p>与 Agent 沙箱的关系：microVM 是 <a href="agent-sandbox-principles-guide.html">Agent 沙箱分级</a>中「虚拟机档」的具体技术形态——独立内核、独立文件系统，<code>rm -rf /</code> 只毁 VM 自己，所以敢在里面让 Agent 无人值守跑。Anthropic 的 Claude Code 沙箱文档里"Virtual machine"一档描述的就是它（以及 Docker Sandboxes 这类 microVM 产品）。</p>
+    </section>
+
+    <section id="landscape">
+      <h2>2. 开源实现全景</h2>
+      <div class="table-wrap">
+        <table>
+          <tr><th>实现</th><th>语言</th><th>背后厂商</th><th>定位</th><th>代码规模</th></tr>
+          <tr><td><strong>Firecracker</strong></td><td>Rust</td><td>AWS（Lambda/Fargate 生产在用）</td><td>极简专用 VMM</td><td>vmm 核心 ~12.5 万行</td></tr>
+          <tr><td><strong>Cloud Hypervisor</strong></td><td>Rust</td><td>rust-vmm 社区（Intel 主推）</td><td>功能更全的现代 VMM</td><td>~21.9 万行</td></tr>
+          <tr><td><strong>crosvm</strong></td><td>Rust</td><td>Google（ChromeOS 生产在用）</td><td>功能最全，ChromeOS 底座</td><td>很大</td></tr>
+          <tr><td><strong>QEMU microvm</strong></td><td>C</td><td>社区</td><td>老牌万能模拟器的精简 profile</td><td>百万行级</td></tr>
+          <tr><td><strong>libkrun</strong></td><td>C/Rust</td><td>Red Hat 系</td><td>以<strong>库</strong>形态提供的 microVM VMM，KVM/HVF 双后端</td><td>轻量</td></tr>
+          <tr><td>Kata Containers</td><td>Go/Rust</td><td>OpenInfra</td><td>不是 VMM，是把上面几个当引擎的容器运行时</td><td>—</td></tr>
+        </table>
+      </div>
+      <div class="callout">
+        <p><strong>选读结论</strong>：学原理读 <strong>Firecracker</strong>（最极简、注释质量高）；搞机密计算（TDX/SEV）、热迁移、vhost-user 等前沿特性看 <strong>Cloud Hypervisor</strong>；要在 macOS 上原生跑、或想把 VM 嵌进自己进程，用 <strong>libkrun</strong>。</p>
+      </div>
+    </section>
+
+    <section id="firecracker">
+      <h2>3. Firecracker 源码调研结论</h2>
+
+      <h3>3.1 一个 microVM 由什么组成：三个线程角色 + 内核里的 VM</h3>
+      <div class="stack">
+        <div class="layer">
+          <div class="layer-name">vCPU 线程</div>
+          <p>每个 vCPU 一条，在 <code>KVM_RUN</code> 循环里执行 guest 代码。</p>
+        </div>
+        <div class="layer">
+          <div class="layer-name">控制线程</div>
+          <p>管理 VM 生命周期、处理暂停/恢复。</p>
+        </div>
+        <div class="layer">
+          <div class="layer-name">API 线程</div>
+          <p>监听 Unix socket 上的 HTTP，解析 <code>curl --unix-socket</code> 过来的 PUT 请求。</p>
+        </div>
+      </div>
+      <p>VM 本体在 Linux 内核里（KVM 模块）。用户态只做三件事：<strong>创建 VM、填充内存、跑循环处理退出事件</strong>。</p>
+
+      <h3>3.2 核心代码就这几处</h3>
+      <p><strong>① 创建 VM</strong>（<code>src/vmm/src/vstate/vm.rs</code> 的 <code>create_common()</code>）：调 <code>KVM_CREATE_VM</code> ioctl。真实细节：内核路径含 <code>mm_take_all_locks()</code>，重负载机器上会偶发 EINTR，所以带重试循环。最多 64 vCPU。</p>
+      <p><strong>② vCPU 运行循环</strong>（<code>src/vmm/src/vstate/vcpu.rs</code> 的 <code>run()</code>）——全项目最有代表性的 20 行：</p>
+      <pre><code>pub fn run(&amp;mut self, seccomp_filter: BpfProgramRef) {
+    // 进入循环前，先给这条线程套上 seccomp 白名单
+    apply_filter(seccomp_filter);
+    let mut state = VcpuRunState::Paused;
+    loop {  // 状态机：Running &lt;-&gt; Paused
+        state = match state {
+            VcpuRunState::Running =&gt; self.running(),
+            VcpuRunState::Paused  =&gt; self.paused(),
+            VcpuRunState::Finished =&gt; break,
+        };
+    }
+}</code></pre>
+      <p><code>running()</code> 里还有内层「emulation loop」优化：<code>KVM_RUN</code> → guest 干活 → <code>KVM_EXIT</code>（碰了 MMIO，用户态模拟一次设备访问）→ 处理完<strong>立刻回去继续跑</strong>，只有外部事件（暂停请求等）才跳出内层循环走状态机——纯为榨性能。</p>
+      <p><strong>③ VM 组装</strong>（<code>src/vmm/src/builder.rs</code>）：三个入口一目了然——<code>build_microvm_for_boot</code>（冷启动）、<code>build_microvm_from_snapshot</code>（<strong>快照恢复</strong>，毫秒级，Lambda 秒起秘密的一半）。</p>
+      <p><strong>④ 极简设备模型</strong>（<code>src/vmm/src/devices/virtio/</code>）：block、net、vsock、balloon、pmem、rng——就 6 种。没有 USB、显卡、BIOS、声卡。guest 能攻击的面从设计上砍掉。</p>
+      <p><strong>⑤ 彩蛋：自写 TCP/IP 栈</strong>（<code>src/vmm/src/dumbo/</code>）：内置用户态 TCP/IP 协议栈，只用于 MMDS 元数据服务。</p>
+
+      <h3>3.3 安全模型四层（microVM ≠ 只靠内核隔离）</h3>
+      <div class="stack">
+        <div class="layer">
+          <div class="layer-name">极简设备模型</div>
+          <p>攻击面从设计上砍掉。</p>
+        </div>
+        <div class="layer">
+          <div class="layer-name">seccomp BPF</div>
+          <p>白名单由 <code>seccompiler</code> 工具<strong>预先编译成二进制 BPF</strong>，运行时反序列化加载（限 100KB 防 DoS）；vmm / api / vcpu / blk_worker 四类线程<strong>各自不同的白名单</strong>。</p>
+        </div>
+        <div class="layer">
+          <div class="layer-name">jailer</div>
+          <p>独立 3.2k 行 crate：启动前丢特权、chroot、cgroup、netns 隔离。</p>
+        </div>
+        <div class="layer">
+          <div class="layer-name">Rust 内存安全</div>
+          <p>+ 无动态加载。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="oci">
+      <h2>4. runc / crun / krun：OCI 运行时插槽</h2>
+      <p>这三个名字容易和 microVM 混为一谈，其实<strong>不在同一层</strong>：runc/crun 是<strong>容器运行时</strong>，不创建 VM、不碰 KVM，只是用 namespace + cgroups 关进程。</p>
+      <div class="table-wrap">
+        <table>
+          <tr><th></th><th>runc</th><th>crun</th><th>krun（crun-krun）</th></tr>
+          <tr><td><strong>是什么</strong></td><td>OCI 容器运行时参考实现（规范照它定的）</td><td>同一规范的 C 语言重写</td><td>crun 的 handler：把容器进程塞进 libkrun 的 microVM</td></tr>
+          <tr><td><strong>血统</strong></td><td>Docker libcontainer 抽出</td><td>Red Hat 系</td><td>crun + libkrun（借鉴 Firecracker/rust-vmm/CH）</td></tr>
+          <tr><td><strong>隔离</strong></td><td>namespace+cgroups，共享内核</td><td>同左</td><td><strong>microVM，独立内核</strong></td></tr>
+          <tr><td><strong>特点</strong></td><td>事实标准</td><td>启动快约一半、内存低一个量级（runc 4MB 限制起不来，crun 512KB 能跑）；Podman/Fedora 默认</td><td>Podman <code>--runtime=krun</code>，命令不变，隔离变 VM</td></tr>
+        </table>
+      </div>
+      <p>关键洞察：<strong>OCI 运行时接口是一个「插槽」——接口统一、隔离机制可插拔</strong>。容器栈和 VM 栈在这个接口处合流：</p>
+      <pre><code>你敲的：      docker run / podman run
+                │
+高层运行时：  containerd / CRI-O
+                │
+OCI 运行时 ← 插槽：隔离机制可插拔
+   ├── runc / crun（默认）→ namespaces + cgroups = 容器（共享内核）
+   └── krun handler / kata-runtime      → 调 VMM    = microVM（独立内核）
+                                              │
+VMM：       libkrun / Firecracker / Cloud Hypervisor / crosvm / QEMU
+                                              │
+内核能力：   KVM(Linux) / Hypervisor.framework(macOS) / WHP(Windows)</code></pre>
+      <div class="callout">
+        <p>Claude Code 沙箱文档里「容器 vs VM」的档位差别、Docker Sandboxes 的产品价值，底层全是这一层的事：同一个 OCI 接口，把隔离机制从 namespace 换成 VM。</p>
+      </div>
+    </section>
+
+    <section id="cross-platform">
+      <h2>5. 三端适配策略</h2>
+      <h3>5.1 只有宿主侧需要适配，guest 侧天然跨平台</h3>
+      <pre><code>宿主侧（每台物理机）          ← 只有这层需要三端适配
+├── VMM 后端：KVM(Linux) / HVF(macOS) / WHP(Windows) —— 三套不同的 API
+└── 配套设施：文件同步、网络策略、凭据注入、GPU（也各平台不同）
+        │
+   VM 边界 ──────────────────────────────
+        │
+guest 侧（VM 里面）            ← 天然跨平台，零适配
+├── guest 内核：永远是同一个 Linux 内核镜像
+├── rootfs + 工具链：同一份
+└── 业务代码（agent 本体）：跑在 guest Linux 里 = 写一次到处跑</code></pre>
+      <h3>5.2 后端难度排序与「白送」关系</h3>
+      <div class="stack">
+        <div class="layer">
+          <div class="layer-name">Linux (KVM)</div>
+          <p>最易：一切 VMM 的老家，文档最全、生态最厚、调试最顺。</p>
+        </div>
+        <div class="layer">
+          <div class="layer-name">macOS (HVF)</div>
+          <p>其次：API 干净，但要 <strong>Apple 签发的 hypervisor entitlement</strong>（分发要过 Apple 流程）、闭源只能黑盒调试、仅 Apple Silicon。</p>
+        </div>
+        <div class="layer">
+          <div class="layer-name">Windows (WHP)</div>
+          <p>最难：文档最少、生态最乱（Hyper-V 版本门槛、与杀软/虚拟化软件的历史恩怨）。</p>
+        </div>
+      </div>
+      <p>「适配了谁谁就白送」只有一条路成立：<strong>做好 Linux 后端 → Windows 通过 WSL2 白送</strong>（WSL2 内置 Linux 内核且 <code>/dev/kvm</code> 可用，KVM-only 代码原样能跑）。反向「先适配 Windows 再说」不成立——三个后端互相独立，顺序不影响工作量。</p>
+      <h3>5.3 libkrun 平台矩阵（2026-12 核实）</h3>
+      <div class="table-wrap">
+        <table>
+          <tr><th>平台</th><th>后端</th><th>状态</th></tr>
+          <tr><td>Linux</td><td>KVM</td><td>✅ 成熟</td></tr>
+          <tr><td>macOS (ARM64)</td><td>HVF</td><td>✅ 支持（需 entitlement）</td></tr>
+          <tr><td>Windows</td><td>WHP</td><td>README 标 "upcoming"，但仓库里已有 Windows virtio-fs 后端优化 PR 落地——实际比表面更近</td></tr>
+        </table>
+      </div>
+      <div class="callout">
+        <p><strong>三端全覆盖最小代价路线</strong>：KVM 打底 + WSL2 兜 Windows + HVF 专攻 Mac——这正是 libkrun 的设计目标（三端虚拟化适配都帮你做了），自研只需做 WSL 安装分发这层壳。三端全绿的现成选项另有 QEMU（kvm/hvf/whpx 三加速器）与 Docker Sandboxes 自研 VMM；Firecracker、Cloud Hypervisor 至今 Linux-only。</p>
+      </div>
+    </section>
+
+    <section id="experience">
+      <h2>6. 快速体验路径</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-number">A</div>
+          <div>
+            <h3>Docker Sandboxes（sbx CLI）— 5 分钟，Mac 原生可跑</h3>
+            <p>为编码 agent 设计的 microVM 沙箱，独立安装、不需要 Docker Desktop，走 Docker 自研 VMM（Mac 上走 Apple VZ，不需要 KVM）：<code>brew trust docker/tap &amp;&amp; brew install docker/tap/sbx</code>，然后 <code>sbx run claude</code>。网络默认 deny all、密钥不进 VM、可 <code>sbx move --to cloud</code>。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-number">B</div>
+          <div>
+            <h3>Firecracker 本尊 — 需要带 KVM 的 Linux</h3>
+            <p>云端最省事：AWS EC2 <code>.metal</code>（KVM 仅裸金属可用）或任何有 <code>/dev/kvm</code> 的 Linux。本地硬核路线：macOS 15+ Apple Silicon 可在 Lima（VZ 后端，实验性嵌套）Linux VM 里再开 KVM。流程：检查 <code>/dev/kvm</code> → 下载 release 二进制 → 从官方 S3 下载 vmlinux 内核 + rootfs（squashfs 转 ext4）→ <code>sudo ./firecracker --api-sock /tmp/firecracker.socket</code> → 依次 PUT <code>boot-source / drives / actions</code>。1 秒内终端蹦出完整 Linux 登录提示——这就是 microVM 的「哇时刻」。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-number">C</div>
+          <div>
+            <h3>libkrun — 库形态，Mac 上原生可跑的 microVM</h3>
+            <p>README quickstart：<code>chroot_vm</code> 示例，C API 几步把一个 shell 关进 microVM。源码里能同时看到 KVM 和 HVF 两种后端写法，衍生出 krunkit（Mac GPU 加速 VM）、muvm（Asahi Linux）。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="reading">
+      <h2>7. 读码路线（一天能读通）</h2>
+      <pre><code>1. src/firecracker/src/main.rs        入口：参数、信号、启动流程
+2. src/firecracker/src/api_server/    API 就是 Unix socket 上的 HTTP
+3. src/vmm/src/vstate/vm.rs + vcpu.rs ★核心：ioctl + 运行循环
+4. src/vmm/src/builder.rs             VM 组装全过程（含快照恢复）
+5. src/vmm/src/devices/virtio/queue.rs   virtqueue 数据结构
+6. src/vmm/src/devices/virtio/block/  照着一个设备读懂「设备模拟」
+7. src/jailer/src/main.rs             安全加固收尾
+8. libkrun：对照读 KVM / HVF 双后端的抽象层组织</code></pre>
+    </section>
+
+    <section id="pitfalls">
+      <h2>8. 关键陷阱集（都是真实踩过/验证过的）</h2>
+      <div class="callout warn">
+        <p class="callout-title">⚠️ 常见误解对照</p>
+        <p><strong>「Mac 开启虚拟化就能跑 Firecracker」——不行。</strong>Firecracker 只实现了 KVM 后端（绑死 <code>/dev/kvm</code>），macOS 是另一套 API（Hypervisor.framework），且它没有软件模拟兜底。正确路径只有：嵌套 VM（要求 macOS 15+ Apple Silicon，性能打折）或换 libkrun/sbx。</p>
+        <p><strong>「Docker Desktop 容器里能跑」——不行。</strong>Docker Desktop 的 Linux VM 不透出 <code>/dev/kvm</code>；UTM/QEMU 路线也不行（QEMU 在 Mac 上用 hvf/tcg，无法给 guest 提供 KVM）。</p>
+        <p><strong>「runc/crun 是 microVM 实现」——不是。</strong>它们是容器运行时（共享内核）；只有 krun/kata 这类桥才把进程送进 microVM。</p>
+        <p><strong>「WSL = 三端适配」——只救 Windows。</strong>WSL 是 Windows 独有技术，macOS 没有对应物；Mac 永远是唯一真正的适配硬仗。</p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>整理自 2026-12 调研：Firecracker / Cloud Hypervisor 源码浅克隆 + libkrun、Docker Sandboxes 官方文档核实</div>
+      <div>姊妹篇：<a href="agent-microvm-scheme-tradeoff.html">方案评估 →</a></div>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

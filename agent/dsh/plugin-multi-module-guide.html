@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="DeepSeek Harness 插件多模块指南：一个 bundle 里能放什么、怎么放。包、行、运行时插件三层模型，Host 与 Client 的挂载铁律，Skills 与预设的接线方式，Host 与 Client 的通信选型，以及打包发布和工程卫生的坑位清单。">
+<title>DSH 插件多模块指南：一个 bundle 里放什么、怎么放</title>
+<style>
+  :root {
+    --bg: #f4f6fb; --paper: #ffffff; --ink: #172033; --muted: #5d687c;
+    --line: #dfe5ef; --primary: #5b5bd6; --primary-soft: #ededff;
+    --cyan: #087e8b; --cyan-soft: #e4f7f7; --amber: #9a5a00; --amber-soft: #fff4da;
+    --green: #18764a; --green-soft: #e7f6ed; --red: #b34151; --dark: #111a2c;
+    --code: #eaf0f7; --shadow: 0 16px 48px rgba(33, 43, 71, .08);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.8;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  a { color: var(--primary); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  a:hover { text-decoration-thickness: 2px; }
+  .skip { position: absolute; left: 16px; top: -80px; padding: 8px 14px; background: white; z-index: 5; }
+  .skip:focus { top: 16px; }
+  .hero { color: #f7f8ff; background: radial-gradient(circle at 85% 15%, rgba(76, 201, 240, .22), transparent 35%),
+    radial-gradient(circle at 10% 90%, rgba(157, 122, 255, .2), transparent 38%), var(--dark); }
+  .hero-inner, main, .footer-inner { width: min(1080px, calc(100% - 40px)); margin: 0 auto; }
+  .hero-inner { padding: 64px 0 54px; }
+  .eyebrow { margin: 0 0 14px; color: #91e3ea; font-size: .78rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+  h1 { margin: 0; max-width: 880px; font-size: clamp(2rem, 5vw, 3.65rem); line-height: 1.16; letter-spacing: -.035em; }
+  .subtitle { max-width: 810px; margin: 22px 0 0; color: #c2cbe0; font-size: 1.06rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 26px; }
+  .meta span { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 650;
+    border: 1px solid rgba(255,255,255,.16); color: #d8def0; background: rgba(255,255,255,.05); }
+  .hero-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .hero-links a { padding: 9px 15px; border-radius: 9px; text-decoration: none; font-weight: 650; font-size: .9rem; }
+  .hero-links .primary { color: var(--dark); background: #91e3ea; }
+  .hero-links .secondary { color: #e4e9f8; border: 1px solid rgba(255,255,255,.2); }
+  main { padding: 34px 0 64px; }
+  .toc { display: grid; grid-template-columns: 180px 1fr; gap: 24px; padding: 24px 28px; margin-bottom: 40px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+  .toc strong { font-size: .95rem; }
+  .toc ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 28px; margin: 0; padding-left: 22px; color: var(--muted); font-size: .9rem; }
+  .toc a { color: var(--ink); text-decoration: none; }
+  .toc a:hover { color: var(--primary); }
+  section { margin: 0 0 54px; }
+  h2 { margin: 0 0 18px; font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.3; letter-spacing: -.02em; }
+  h2 .num { display: inline-block; min-width: 40px; color: var(--primary); font-size: .85rem; letter-spacing: .08em; vertical-align: middle; }
+  h3 { margin: 28px 0 10px; font-size: 1.12rem; line-height: 1.45; }
+  p { margin: 10px 0; }
+  ul, ol { padding-left: 24px; }
+  li + li { margin-top: 6px; }
+  code { padding: .12em .38em; border-radius: 5px; background: var(--code); color: #24345c;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: .88em; }
+  pre { margin: 18px 0; padding: 22px; overflow-x: auto; border-radius: 14px; background: var(--dark); color: #dce6f7;
+    font: 500 .84rem/1.72 "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+  pre code { padding: 0; background: none; color: inherit; font-size: inherit; }
+  .lead { color: var(--muted); font-size: 1.04rem; }
+  .callout { padding: 20px 24px; margin: 20px 0; border-left: 4px solid var(--primary); border-radius: 0 12px 12px 0; background: var(--primary-soft); }
+  .callout strong:first-child { color: var(--primary); }
+  .callout.cyan { border-color: var(--cyan); background: var(--cyan-soft); }
+  .callout.cyan strong:first-child { color: var(--cyan); }
+  .callout.amber { border-color: var(--amber); background: var(--amber-soft); }
+  .callout ul, .callout ol { margin: 8px 0 0; }
+  .grid { display: grid; gap: 16px; margin: 20px 0; }
+  .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .card { padding: 21px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+  .card h3 { margin: 0 0 8px; }
+  .card p:last-child { margin-bottom: 0; }
+  .card .label { display: block; margin-bottom: 8px; color: var(--primary); font-size: .75rem; font-weight: 800; letter-spacing: .1em; }
+  .card.cyan .label { color: var(--cyan); }
+  .card.amber .label { color: var(--amber); }
+  .diagram { padding: 24px; margin: 22px 0; border-radius: 16px; background: var(--dark); color: #e7edf9; box-shadow: var(--shadow); }
+  .diagram-title { margin: 0 0 16px; color: #91e3ea; font-size: .76rem; font-weight: 800; letter-spacing: .12em; }
+  .diagram code { background: rgba(255,255,255,.1); color: #eef2ff; }
+  .stack { display: grid; gap: 10px; }
+  .layer { padding: 14px 18px; border: 1px solid rgba(255,255,255,.13); border-radius: 10px; background: rgba(255,255,255,.045); }
+  .layer b { color: #ffffff; }
+  .layer small { display: block; color: #aebad1; }
+  .arrow-down { color: #91e3ea; text-align: center; font-size: 1.25rem; line-height: 1; }
+  .tree { white-space: pre; overflow-x: auto; font: 500 .88rem/1.78 "SFMono-Regular", Consolas, monospace; color: #dce6f7; }
+  .tree.c, .tree .c { color: #8fa0c0; }
+  .tree .x { color: #ff9db0; }
+  .tree .g { color: #8fe3b4; }
+  .tree .y { color: #ffd58a; }
+  .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .split > div { min-width: 0; }
+  .split-label { margin: 0 0 10px; font-size: .76rem; font-weight: 800; letter-spacing: .12em; }
+  .split-label.bad { color: #ff9db0; }
+  .split-label.good { color: #8fe3b4; }
+  .realm-title { margin: 0 0 10px; color: #c3cdea; font-size: .82rem; font-weight: 800; letter-spacing: .06em; }
+  .realm-io { margin: 10px 0 0; color: #aebad1; font-size: .86rem; }
+  .realm-io b { color: #91e3ea; font-weight: 700; }
+  .bus { margin: 14px 0; color: #ff9db0; text-align: center; font-size: .82rem; font-weight: 800; letter-spacing: .08em; }
+  .layer.api { border-color: rgba(145, 227, 234, .35); background: rgba(145, 227, 234, .08); }
+  .layer.api b { color: #91e3ea; }
+  .src { display: block; margin-top: 14px; color: #93a1bd; font: .76rem/1.7 "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+  .src b { color: #c3cdea; font-weight: 600; }
+  .unverified { display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid #e6c98a;
+    background: var(--amber-soft); color: var(--amber); font-size: .72rem; font-weight: 750; white-space: nowrap; vertical-align: 1px; }
+  .diagram .unverified { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.08); color: #ffd58a; }
+  .steps { counter-reset: item; list-style: none; padding: 0; margin: 20px 0; }
+  .steps li { position: relative; min-height: 40px; padding: 0 0 18px 48px; }
+  .steps li::before { counter-increment: item; content: counter(item); position: absolute; left: 0; top: 0;
+    display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-weight: 800; }
+  .steps li:not(:last-child)::after { content: ""; position: absolute; left: 14px; top: 34px; bottom: 2px; width: 2px; background: #dcdff7; }
+  .steps b { display: block; }
+  .steps span { color: var(--muted); }
+  .table-wrap { margin: 20px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+  table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: .89rem; }
+  th, td { padding: 13px 15px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { background: #f0f3f9; color: #3a4760; font-size: .8rem; letter-spacing: .03em; }
+  tr:last-child td { border-bottom: 0; }
+  .yes { color: var(--green); font-weight: 700; }
+  .no { color: var(--red); font-weight: 700; }
+  .note { color: var(--muted); font-size: .88rem; }
+  .checklist { list-style: none; padding: 0; }
+  .checklist li { position: relative; padding: 9px 0 9px 30px; border-bottom: 1px solid var(--line); }
+  .checklist li::before { content: "✓"; position: absolute; left: 2px; color: var(--green); font-weight: 900; }
+  .takeaway { padding: 28px; border-radius: 16px; color: #eef2ff; background: linear-gradient(135deg, #242458, #153c4a); }
+  .takeaway h2 { color: white; }
+  .takeaway li::marker { color: #91e3ea; }
+  .next { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 22px 24px; margin-top: 38px;
+    border: 1px solid #c9c9f4; border-radius: 14px; background: var(--primary-soft); }
+  .next a { font-weight: 750; }
+  footer { border-top: 1px solid var(--line); background: #edf1f7; }
+  .footer-inner { display: flex; justify-content: space-between; gap: 16px; padding: 24px 0; color: var(--muted); font-size: .84rem; }
+  @media (max-width: 760px) {
+    .grid.two, .grid.three, .split { grid-template-columns: 1fr; }
+    .toc { grid-template-columns: 1fr; gap: 10px; }
+    .toc ol { grid-template-columns: 1fr; }
+    .hero-inner { padding: 44px 0 40px; }
+    .next, .footer-inner { align-items: flex-start; flex-direction: column; }
+  }
+  @media print {
+    body { background: white; font-size: 11pt; }
+    .hero { color: black; background: white; border-bottom: 2px solid #222; }
+    .subtitle, .meta span, .eyebrow { color: #444; }
+    .hero-links, .toc, .next, footer { display: none; }
+    .hero-inner, main { width: 100%; padding: 20px 0; }
+    .diagram, pre { color: black; background: #f4f4f4; box-shadow: none; border: 1px solid #bbb; }
+    .diagram code { background: #e4e4e4; color: #222; }
+    .diagram-title, .layer b { color: #222; }
+    .layer small, .tree, .tree .c, .tree .x, .tree .g, .tree .y, .src, .src b { color: #333; }
+    .realm-title, .realm-io, .realm-io b, .bus, .layer.api b { color: #222; }
+    .card, .callout { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">跳到正文</a>
+<header class="hero">
+  <div class="hero-inner">
+    <p class="eyebrow">DeepSeek Harness · Extension Guide</p>
+    <h1>DSH 插件多模块指南：一个 bundle 里放什么、怎么放</h1>
+    <p class="subtitle">以 inkstone-bio 为样本，对照 harness 源码拆开“包、行、运行时插件”三层模型，给出加模块的决策流程、Host 与 Client 的挂载铁律、Skills 与预设的接线方式、两半之间的通信选型，以及打包发布和工程卫生的坑位清单。</p>
+    <div class="meta"><span>三层模型</span><span>挂载铁律</span><span>Skills 与预设</span><span>Client bundle</span><span>两半通信</span><span>坑位清单</span></div>
+    <div class="hero-links">
+      <a class="primary" href="#model">从三层模型开始</a>
+      <a class="secondary" href="agent-loop-context-engineering.html">同系列：Agent Loop 的上下文工程 →</a>
+      <a class="secondary" href="../index.html">返回 Agent 目录</a>
+    </div>
+  </div>
+</header>
+<main id="content">
+  <nav class="toc" aria-label="文章目录">
+    <strong>目录</strong>
+    <ol>
+      <li><a href="#model">三层模型</a></li>
+      <li><a href="#roles">一个包的五种角色</a></li>
+      <li><a href="#decide">新模块放哪里</a></li>
+      <li><a href="#mount-rules">同名顶层行只能有一条</a></li>
+      <li><a href="#skills">Skills 的接线方式</a></li>
+      <li><a href="#presets">预设是快照</a></li>
+      <li><a href="#client">一个包一个 bundle</a></li>
+      <li><a href="#channel">两半之间怎么通信</a></li>
+      <li><a href="#package">打包、安装与调试</a></li>
+      <li><a href="#hygiene">工程卫生</a></li>
+      <li><a href="#roadmap">落地顺序</a></li>
+    </ol>
+  </nav>
+
+  <p class="lead">“一个插件里放多个模块”在 DeepSeek Harness（下称 harness）里是常规做法。但“模块”这个词同时指三种东西：npm 包、patch 里的行、运行时里的 Cordis 插件。三者的数量约束完全不同，混在一起谈就会得出错误的结论。</p>
+  <div class="callout">
+    <strong>结论先行</strong>
+    <ul>
+      <li><b>三层模型</b>：一个包打一个 tgz；patch 里的行数量不限；Host 侧可以有多个 Cordis 插件，Client 侧固定只有一个 bundle。</li>
+      <li><b>加一个模块要改三处</b>：导出（<code>exports</code>）、挂载（patch 加一行，或并进现有半边）、白名单（<code>files</code>）。</li>
+      <li><b>两条铁律</b>：<code>name</code> 恰好等于包名的顶层行只能有一条；一个包只能有一个 client bundle，它的 id 就是完整包名。</li>
+      <li><b>Skills</b> 用 <code>ctx.skills</code> 程序化注册最稳；用 <code>customSkillDirs</code> 就要审计 <code>!!js</code> 里的 <code>baseUrl</code>。</li>
+      <li><b>预设的 children 是快照</b>，没有继承；上游的 standard 变了要手工同步。</li>
+      <li><b>Host 与 Client 之间没有 Cordis 总线</b>：产物靠文件衔接，计算和查询走 Typert remote。</li>
+    </ul>
+  </div>
+  <div class="callout amber"><strong>核对口径</strong><br>结论来自 harness <code>0.2.2-rc.4</code>（commit <code>5a6e85df</code>）和 <code>@inkstone/inkstone-bio@0.1.0</code>（commit <code>3a98ef9</code>）的源码阅读，核对日期 2026-11-25。只读了代码、没有实际跑通的条目标了 <span class="unverified">未实测</span>；文档与代码不一致的地方以代码为准，并单独指出。</div>
+
+  <section id="model">
+    <h2><span class="num">01</span>三层模型：包、行、运行时插件</h2>
+    <div class="diagram" role="img" aria-label="模块分三层：npm 包是分发单位，patch 行是配置单位，Cordis 插件是生命周期单位">
+      <p class="diagram-title">图 1 · “模块”的三层</p>
+      <div class="stack">
+        <div class="layer"><b>npm 包 · 分发单位</b><small>用户安装、升级、卸载的最小单位。一个包对应一个 tgz，包里可以声明多种角色。</small></div>
+        <div class="arrow-down">▼</div>
+        <div class="layer"><b>patch 行 · 配置单位</b><small><code>cordis.patch.yml</code> 里的一行就是一个挂载点：id、模块名、可选 config。一个包的 patch 里行数不限。</small></div>
+        <div class="arrow-down">▼</div>
+        <div class="layer"><b>Cordis 插件 · 生命周期单位</b><small>每个被挂载的模块导出一份 <code>apply</code>，有自己的注入、effect 和卸载时机。Host 侧可以有很多个，Client 侧一个包只有一个。</small></div>
+      </div>
+      <span class="src">Loader 对每一行做的事：按 <b>name</b> import 模块 → 取出 apply、inject、name（可选 Config）→ registry.plugin(plugin, config)</span>
+    </div>
+    <div class="diagram" role="img" aria-label="inkstone-bio 包的解剖：package.json、两行 patch、Host 半边、Client 半边，以及它们落在哪个运行时">
+      <p class="diagram-title">图 2 · 样本：@inkstone/inkstone-bio@0.1.0 的解剖</p>
+<pre class="tree">@inkstone/inkstone-bio                 <span class="c">一个 npm 包，对应一个 tgz</span>
+├── package.json                      <span class="c">dsh.bundle.patch · dsh.client · exports · files</span>
+├── cordis.patch.yml                  <span class="c">共 2 行</span>
+│   ├── preset-bio   → @deepseek-ai/dsh-agent-preset   <span class="c">Bio 模式声明，24 个 children</span>
+│   └── inkstone-bio → @inkstone/inkstone-bio          <span class="y">唯一的同名顶层行</span>
+├── lib/index.js                      <span class="c">Host 半边：注册 bio_demo_protein，带 when 门禁</span>
+├── lib/client.js                     <span class="c">Client 半边：*.pdb 的 3D 预览，内联 3Dmol，约 950 KB</span>
+├── lib/types/                        <span class="c">tsc 产物，.d.ts 供类型使用</span>
+└── pnpm-lock.yaml                    <span class="c">随包发布</span>
+
+运行时
+Host（Node，Cordis）      ← lib/index.js；preset-bio 的 children 挂在独立的预设树里
+Client（浏览器，Cordis）  ← lib/client.js，经 dsh.client 进入 Web 启动图
+两个半边不共享任何运行时状态，只通过磁盘上的 .pdb 文件衔接</pre>
+    </div>
+    <p>所以严格地说，这个包现在不是“一个插件里有好几个模块”，而是<b>一条预设声明，加一个挂载行带出的两个运行时半边</b>。平时说的“前端”是 Client 半边，跑在浏览器的 Cordis 里；“后端”是 Host 半边，跑在 Node 的 Cordis 里。<code>src/demo/protein.ts</code> 只是被 Host 半边调用的纯函数，不是插件。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>行 id</th><th><code>name</code></th><th>落在哪</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>preset-bio</code></td><td><code>@deepseek-ai/dsh-agent-preset</code></td><td>Host，用的是 harness 自带的包</td><td>声明 Bio 模式：id 为 <code>bio</code>，children 是 standard 预设的拷贝</td></tr>
+          <tr><td><code>inkstone-bio</code></td><td><code>@inkstone/inkstone-bio</code></td><td>Host 半边 <code>lib/index.js</code>，同时经 <code>dsh.client</code> 带出 Client 半边 <code>lib/client.js</code></td><td>注册 <code>bio_demo_protein</code> 工具；注册 <code>*.pdb</code> 的 3D 预览</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>harness 里同形态的先例是 <code>@deepseek-ai/dsh-timeline</code> 和 <code>@deepseek-ai/dsh-deepseek-chat-import</code>：都是在同一个 <code>package.json</code> 里声明 <code>dsh.bundle</code> 和 <code>dsh.client</code> 的单包，patch 里只有一条顶层挂载行。</p>
+    <h3>一行上能写什么</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>字段</th><th>含义</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>行在所在树内的稳定标识</td><td>上层 patch 按 id 覆盖这一行</td></tr>
+          <tr><td><code>name</code></td><td>要 import 的模块说明符</td><td>包名或包的子路径；写相对路径时，相对 patch 文件所在目录解析</td></tr>
+          <tr><td><code>config</code></td><td>传给插件的配置</td><td>值里可以写 <code>!!js</code> 表达式；被覆盖时整体替换，不做深合并</td></tr>
+          <tr><td><code>disabled</code></td><td>禁用这一行及其后代</td><td>布尔值或 <code>!!js</code> 表达式</td></tr>
+          <tr><td><code>inject</code></td><td>这一行的服务注入</td><td>数组形式是必需的服务名；对象形式还能给服务指定隔离标签</td></tr>
+          <tr><td><code>isolate</code></td><td>给服务开隔离 realm</td><td>同名的服务在不同 realm 里互不可见</td></tr>
+          <tr><td><code>group</code></td><td>这一行是一组嵌套的行</td><td>此时 config 就是子行数组</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="roles">
+    <h2><span class="num">02</span>一个包能同时扮演的五种角色</h2>
+    <p>manifest 的类型注释写得很直接：“a package may declare several roles”。同一个 <code>package.json</code> 里，下面这些角色可以任意组合。反过来，没有声明 <code>dsh.bundle</code> 的包装上去只是普通依赖，不会成为 profile 的一层。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>角色</th><th>由什么声明</th><th>落在哪</th><th>数量与约束</th></tr></thead>
+        <tbody>
+          <tr><td>Bundle（配置层）</td><td><code>dsh.bundle</code></td><td>profile 的一层 patch</td><td>一个包一层；<code>patch</code> 可以是一个文件，也可以是按序应用的文件列表</td></tr>
+          <tr><td>Host 插件</td><td>根导出 <code>.</code>，或任意子路径导出</td><td>Node 端的 Cordis</td><td>同名顶层行只能有一条；子路径行不限</td></tr>
+          <tr><td>Client 插件</td><td><code>dsh.client</code> 加 <code>exports["./client"]</code></td><td>浏览器端的 Cordis</td><td>一个包只有一个 bundle，id 等于包名</td></tr>
+          <tr><td>预设声明</td><td>patch 里的 <code>@deepseek-ai/dsh-agent-preset</code> 行</td><td>Host 的预设注册表</td><td>可以有多条，<code>config.id</code> 不能重复</td></tr>
+          <tr><td>纯资源</td><td><code>files</code> 白名单</td><td>磁盘</td><td>不进运行时；skills、locale、图标等资产，由上面几种角色引用</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout cyan"><strong>bundle 和 profile 是两个概念</strong><br>bundle 回答“这个包贡献什么”，也就是一层插入或覆盖插件行的 patch；profile 回答“哪些 bundle 按什么顺序组成这套配置”。作者写 bundle，用户启动 profile。</div>
+  </section>
+
+  <section id="decide">
+    <h2><span class="num">03</span>方法论：新模块放哪里</h2>
+    <p>决定一个新模块怎么放，只需要连续回答三个问题：它在哪个运行时跑，需不需要独立的生命周期，要对谁可见。</p>
+    <div class="diagram" role="img" aria-label="新模块的放置决策树：先看是否在浏览器运行，再看是否需要独立配置或启停，最后看可见范围">
+      <p class="diagram-title">图 3 · 放置决策树</p>
+<pre class="tree">新模块
+├─ 要在浏览器里跑？
+│   └─ 是 → 并进唯一的 client bundle，在 apply 里挂子插件或注册槽位
+│           体积大的库：内联，或用 require.async 分包（见 §07）
+└─ 否 → Host 侧
+    ├─ 需要独立配置、独立启停，或只在某个模式可见？
+    │   ├─ 是 → 做成子路径导出，patch 里加一行，name 写成 &lt;包名&gt;/&lt;子路径&gt;
+    │   │       ├─ 只在某模式可见 → 这一行放进该预设的 plugins
+    │   │       └─ 全局可用     → 放在 patch 顶层
+    │   └─ 否 → 并进现有 Host 半边：导出普通函数，或在 apply 里用 ctx.plugin() 内部挂载</pre>
+    </div>
+    <p>“子路径导出占一行”和“并进现有半边”的区别只在生命周期和配置面，不在能力：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>需要什么</th><th>子路径导出，占一行</th><th>并进现有半边</th></tr></thead>
+        <tbody>
+          <tr><td>行上写 <code>config</code>，用户能在自己的 profile patch 里按 id 覆盖</td><td><span class="yes">可以</span>，前提是模块导出 <code>Config</code> schema</td><td><span class="no">不行</span></td></tr>
+          <tr><td>单独禁用、单独启停</td><td><span class="yes">可以</span></td><td><span class="no">不行</span></td></tr>
+          <tr><td>只放进某个预设，做成模式专属</td><td><span class="yes">可以</span></td><td><span class="no">不行</span></td></tr>
+          <tr><td>要新增导出、构建入口、patch 行</td><td>需要</td><td>不需要</td></tr>
+          <tr><td>适合</td><td>有自己的配置面或可见范围的模块</td><td>纯函数、内部辅助、只服务于同包其他模块的代码</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>示意：多加一个 Host 模块</h3>
+    <p><code>package.json</code> 补导出和白名单：</p>
+<pre><code>{
+  "exports": {
+    ".":        { "types": "./lib/types/index.d.ts",        "default": "./lib/index.js" },
+    "./client": { "types": "./lib/types/client/index.d.ts", "default": "./lib/client.js" },
+    "./skills": { "types": "./lib/types/skills/index.d.ts", "default": "./lib/skills.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["lib", "skills", "cordis.patch.yml", "pnpm-lock.yaml"]
+}</code></pre>
+    <p>构建侧多一个入口；入口变多之后，输出文件名不能再写死成 <code>index.js</code>：</p>
+<pre><code>const hostConfig: UserConfig = {
+  entry: { index: 'lib/types/index.js', skills: 'lib/types/skills/index.js' },
+  outDir: 'lib',
+  // 其余保持不变
+  outputOptions: { entryFileNames: '[name].js' },
+}</code></pre>
+    <p>patch 里加行。放进预设的 <code>plugins</code> 就是模式专属，放在顶层就是全局：</p>
+<pre><code>- insert:
+    - id: preset-bio
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: bio
+        plugins:
+          - id: bio-skills              # 只在 Bio 模式可见
+            name: '@inkstone/inkstone-bio/skills'
+          # 其余 children 照旧
+    - id: inkstone-bio                 # 唯一的同名顶层行，保持不动
+      name: '@inkstone/inkstone-bio'</code></pre>
+    <ul class="checklist">
+      <li>新模块有对应的 <code>exports</code> 条目，并且构建真的产出了那个文件。</li>
+      <li>新模块用到的目录或文件写进了 <code>files</code>，否则不会进 tgz。</li>
+      <li>行的 <code>name</code> 用子路径，不用包名本身。</li>
+      <li>新模块的 Cordis <code>inject</code> 只列它真正用到的服务。</li>
+      <li>用 <code>dsh --profile &lt;name&gt; --dump-config</code> 确认这一行出现在预期的层里。</li>
+    </ul>
+  </section>
+
+  <section id="mount-rules">
+    <h2><span class="num">04</span>挂载铁律：同名顶层行只能有一条</h2>
+    <p>client-modules 是 harness 里负责拼 Web 启动图的 Node 服务。它扫描顶层 Loader 的全部行，把其中声明了 <code>dsh.client</code>、平台是 <code>web</code>、并且导出了 <code>./client</code> 的包收进启动图。启动图的条目以<b>包名</b>为键，所以同一个包名只能有一个活跃来源。</p>
+    <div class="diagram" role="img" aria-label="错误形态是两条顶层行的 name 都等于包名；正确形态是一条同名顶层行，其余模块用子路径行">
+      <p class="diagram-title">图 4 · 哪种挂法会被拒绝</p>
+      <div class="split">
+        <div>
+          <p class="split-label bad">错误 · 两个来源</p>
+<pre class="tree">- insert:
+    - id: inkstone-bio
+      name: '@inkstone/inkstone-bio'
+    - id: inkstone-bio-carrier
+      name: '@inkstone/inkstone-bio'
+      <span class="x">同名的第二条顶层行</span>
+      <span class="x">启动图里整个包消失</span></pre>
+        </div>
+        <div>
+          <p class="split-label good">正确 · 一个来源</p>
+<pre class="tree">- insert:
+    - id: preset-bio
+      name: '@deepseek-ai/dsh-agent-preset'
+    - id: inkstone-bio
+      name: '@inkstone/inkstone-bio'
+      <span class="g">唯一的同名顶层行</span>
+    - id: inkstone-bio-skills
+      name: '@inkstone/inkstone-bio/skills'
+      <span class="g">子路径行，不限数量</span></pre>
+        </div>
+      </div>
+      <span class="src">packages/client/modules/src/index.ts · <b>reconcilePackage</b> 按包名收集活跃来源，多于一个即抛错：resolves from multiple active Loader sources … remove one entry</span>
+    </div>
+    <h3>哪些行会被算作来源</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>行的写法</th><th>算不算这个包的 client 来源</th></tr></thead>
+        <tbody>
+          <tr><td><code>name</code> 恰好等于包名。带 scope 的包必须正好两段</td><td><span class="no">算</span></td></tr>
+          <tr><td><code>name</code> 是包的子路径，例如 <code>&lt;包名&gt;/skills</code></td><td><span class="yes">不算</span></td></tr>
+          <tr><td><code>name</code> 是相对路径、<code>file:</code> 或绝对路径</td><td><span class="no">算</span>，归属到解析路上最近的那个 <code>package.json</code> 所在的包</td></tr>
+          <tr><td><code>cordis:</code> 开头的内置模块</td><td><span class="yes">不算</span></td></tr>
+          <tr><td>被禁用的行，或还没起来、没有 fiber 的行</td><td><span class="yes">不算</span></td></tr>
+          <tr><td>预设里的子行</td><td><span class="yes">不算</span>，预设树不在顶层树的遍历范围内，见下文</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>失败时看到什么</h3>
+    <p>错误文本是 <code>client-modules: package &lt;包名&gt; resolves from multiple active Loader sources: …; remove one entry</code>。它只出现在日志里：启动扫描遇到时聚合成一条报错，运行期再来一条时只写一条 warn。页面上的表现是这个包不在 <code>window.__DSH_BOOT__.entries</code> 里，Client 半边像没装过一样，而 Host 侧一切正常。inkstone-bio 当时的记录是启动图有 79 个条目，没有它。</p>
+    <div class="callout amber"><strong>一条写进了旧文档、但站不住的因果</strong><br>inkstone-bio 早期的诊断把一次失败归因于“顶层行加预设里的同名子行，构成两个来源”。按代码这站不住：预设树在构造时就把自己从声明行的 subtree 上摘掉了，<code>mount.spec.ts</code> 第 61 到 92 行钉死了这一点，所以预设子行根本不进 <code>loader.entries()</code>，不可能被计为来源。代码能证明的失败形态只有“两条同名的顶层行”。当时那份 patch 里还有一条从本包去解析 <code>@deepseek-ai/dsh-agent-preset</code> 的 <code>!!js</code> 表达式，同样会让整条组合出问题，真实原因已经无法事后区分。结论不变：两种挂法都不要用，但写文档时要按代码能证明的来说。</div>
+    <h3>模式专属的能力不要靠“多挂一行”</h3>
+    <p>早期还想过把工具行放进 Bio 预设的 children 来实现“只在 Bio 模式可见”。这条路的问题不在 client-modules，而在预设树本身：子行不进启动图，带 Client 半边的包挂在预设里，浏览器那一半根本不会上线。现在的做法是工具在根作用域全局注册一次，用 <code>when</code> 准入谓词按会话预设门禁，详见 §06。</p>
+    <ul class="checklist">
+      <li>patch 顶层只有一行 <code>name</code> 等于包名。</li>
+      <li>同包的其他 Host 模块全部用子路径行。</li>
+      <li>没有用相对路径或绝对路径再指向同一个包。</li>
+      <li>client bundle 的 banner 里 <code>id</code> 是完整包名，带 scope。</li>
+      <li>改动挂载形态后，在浏览器里核对 <code>__DSH_BOOT__.entries</code>，而不是只看服务端日志。</li>
+    </ul>
+  </section>
+
+  <section id="skills">
+    <h2><span class="num">05</span>Skills：随插件分发的两条路</h2>
+    <p>harness 的技能注册表是 <code>ctx.skills</code>，它不关心技能从哪来，只合并各个 provider 报上来的目录。插件要带技能，有两条路：把技能目录交给 harness 自带的 <code>skill-filesystem</code> 去扫，或者自己写几行代码直接注册。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>路</th><th>做法</th><th>可见范围</th><th>坑</th></tr></thead>
+        <tbody>
+          <tr><td>目录发现</td><td>包内放 <code>skills/</code>，在 <code>skill-filesystem</code> 行上写 <code>customSkillDirs</code>。官方 standard 预设就是这么做的</td><td>跟着那一行：全局行是所有模式，预设里的行是该模式</td><td>路径要靠 <code>!!js</code> 表达式算出来，<code>baseUrl</code> 的语义必须审计；表达式抛错会让整个预设不可用</td></tr>
+          <tr><td>程序化注册</td><td>Host 插件里调 <code>ctx.skills.register()</code>，技能多且需要自管发现时用 <code>registerProvider()</code>。harness 自带的 <code>skill-badge</code>、<code>skill-office</code> 是现成先例</td><td>跟着注册它的那一行：顶层行落在全局层，预设 children 落在该预设的层</td><td>要自己读文件、解析 frontmatter；同一层里同名注册先到先得，后来的只记一条 warn</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout"><strong>优先选程序化注册</strong><br>它用 <code>import.meta.url</code> 定位自己的目录，不依赖任何表达式求值上下文，也不要求插件依赖 harness 的技能包。只有技能数量多到不想逐个注册时，才值得去碰 <code>customSkillDirs</code>。</div>
+    <h3>目录发现要知道的事</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>优先级</th><th>来源</th><th>路径</th></tr></thead>
+        <tbody>
+          <tr><td>100</td><td>project-dsh</td><td><code>&lt;projectRoot&gt;/.dsh/skills</code></td></tr>
+          <tr><td>200</td><td>project-agents</td><td><code>&lt;projectRoot&gt;/.agents/skills</code></td></tr>
+          <tr><td>300</td><td>custom</td><td><code>customSkillDirs</code> 里配置的目录</td></tr>
+          <tr><td>400</td><td>user-dsh</td><td><code>&lt;dshHome&gt;/skills</code></td></tr>
+          <tr><td>500</td><td>user-agents</td><td><code>&lt;agentsHome&gt;/skills</code></td></tr>
+          <tr><td>600</td><td>bundled</td><td><code>bundledSkillDir</code> 里配置的目录</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li>技能是 <code>&lt;name&gt;/SKILL.md</code> 目录包，或根目录下的 <code>&lt;name&gt;.md</code> 平文件。只扫一层，嵌套的 <code>**/SKILL.md</code> 不会被发现。</li>
+      <li>frontmatter 里 <code>name</code> 和 <code>description</code> 必填，<code>name</code> 必须是 kebab-case。</li>
+      <li>改 frontmatter 会让目录刷新，改正文不用；每次加载都重新读文件。</li>
+      <li>项目根是最近的带 <code>.git</code> 的祖先目录，没有就退回当前目录。</li>
+    </ul>
+    <div class="callout amber"><strong>表达式抛错的代价是整个预设</strong><br>standard 预设的写法是从 <code>baseUrl</code> 出发 <code>createRequire</code>，再去 resolve <code>@deepseek-ai/dsh-agent-preset</code> 的 <code>package.json</code>。inkstone-bio 照抄时这条表达式出了问题，因为从它的包里解析不到一个自己没有依赖的包。按代码，预设挂载时的审计会把失败的行汇总抛出，预设被标记为 broken，选用它的会话报 <code>agent-preset/invalid</code>。<code>baseUrl</code> 在预设子行里到底指向谁，这次没有追到底：代码上是预设注册表自己的上下文，<code>design.md</code> 却说是声明行的包 <span class="unverified">未实测</span>。确定之前，不要在表达式里依赖它去解析别的包。</div>
+    <h3>示意：程序化注册</h3>
+<pre><code>// src/skills/index.ts，导出为 @inkstone/inkstone-bio/skills
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-skill'
+
+export const name = 'inkstone-bio-skills'
+export const inject = ['skills']
+
+export function apply(ctx: Context): void {
+  // 产物在 lib/skills.js，技能目录在包根的 skills/
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills')
+  for (const dir of readdirSync(root)) {
+    const { frontmatter, body } = parseFrontmatter(readFileSync(join(root, dir, 'SKILL.md'), 'utf8'))
+    ctx.effect(() => ctx.skills.register({
+      name: frontmatter.name,
+      description: frontmatter.description,
+      source: 'runtime',
+      content: body,
+      resourceBase: { kind: 'directory', path: join(root, dir) },
+    }))
+  }
+}</code></pre>
+    <p class="note">字段以 <code>SkillRegistration</code> 的类型为准，<code>parseFrontmatter</code> 需要自己实现；注册时的具体校验规则没有逐条核对 <span class="unverified">未实测</span>。</p>
+    <h3>inkstone-bio 的现状</h3>
+    <p>Bio 预设的 24 个 children 与官方 <code>standard.patch.yml</code> 逐行一致，唯一的差别是去掉了 <code>skill-filesystem</code> 的 <code>customSkillDirs</code>。也就是说 Bio 会话拿不到 agent-preset 自带的内置技能目录，目前那里只有一个 <code>inkstone-doc</code>。“Bio 模式等于完整标准工具集”这句话因此要打一个折扣；Bio 会话是否能从用户目录等别处拿到这个技能，没有验证 <span class="unverified">未实测</span>。</p>
+  </section>
+
+  <section id="presets">
+    <h2><span class="num">06</span>预设：children 是快照，不是继承</h2>
+    <p>预设是一份声明的 Agent 能力集：id、显示名、排序，加一个 children 列表。它是“模式”的定义单位，改 children 就是改这个模式的能力。</p>
+    <h3>生命周期</h3>
+    <ol class="steps">
+      <li><b>注册即挂载</b><span>声明行激活时，注册表立刻把 children 挂成一棵独立的预设树，并审计一次。有行导入或激活失败，预设被标记为 broken；有服务泄漏到根 realm，挂载直接被拒。</span></li>
+      <li><b>所有 Agent 共用一棵树</b><span>选用同一预设的 Agent 共享这一次挂载，按引用计数回收。children 是声明行激活时读入的，改完要重新挂载声明行才生效；对已安装的插件，这意味着重装和重启。</span></li>
+      <li><b>与顶层树隔离</b><span>预设树在构造时把自己从声明行的 subtree 上摘掉，所以 children 不出现在顶层的 <code>loader.entries()</code> 里，也不进 Client 启动图。</span></li>
+      <li><b>会话绑定后锁定</b><span>Agent 创建时把自己的 scope 挂到预设的 scope 下面，于是预设层注册的工具和提示片段对它可见。会话一旦开始就不能再换预设，只有空白会话能切，否则报 <code>agent-preset/locked</code>。</span></li>
+    </ol>
+    <div class="callout amber"><strong>没有继承，只有拷贝</strong><br>预设声明只有 <code>id</code>、<code>name</code>、<code>description</code>、<code>order</code>、<code>plugins</code> 五个字段，没有 “extends”。复制 standard 的 children 得到的是一份快照，harness 升级后 standard 变了，Bio 不会自动跟。核对方法是拿自己的 <code>plugins</code> 去和 <code>packages/bundle/web-app/presets/standard.patch.yml</code> 做 diff。截至 0.2.2-rc.4 两者没有漂移。</div>
+    <h3>照抄 children 的审计清单</h3>
+    <ul class="checklist">
+      <li>每条 <code>!!js</code> 都看过：引用了哪些全局，有没有从声明行的包去解析一个本包没有依赖的包。</li>
+      <li><code>group</code> 加 <code>isolate</code> 的行原样保留，隔离 realm 里的服务不能泄漏到根 realm。</li>
+      <li>每条的 <code>name</code> 在目标 profile 下都能解析。harness 自带的包总能解析。</li>
+      <li>装完之后在模式列表里看一眼，Bio 模式没有显示 broken。</li>
+    </ul>
+    <h3>模式专属的工具怎么给</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>做法</th><th>怎么生效</th><th>适用</th></tr></thead>
+        <tbody>
+          <tr><td>行放进预设的 <code>plugins</code></td><td>工具注册在预设那一层的 scope 里，只有绑定该预设的 Agent 能看到</td><td>纯 Host 的工具模块。带 Client 半边的包不能这样挂，浏览器那一半不会上线</td></tr>
+          <tr><td>顶层全局注册，加 <code>when</code> 准入谓词</td><td>每一步准备工具集时对可见工具逐个求值，返回 false 的从声明和分发两侧同时消失</td><td>本包已经有顶层行的情形。inkstone-bio 现在的做法</td></tr>
+        </tbody>
+      </table>
+    </div>
+<pre><code>// src/index.ts：工具全局注册一次，用 when 按会话预设门禁
+ctx.effect(
+  () => registerBioDemoProteinTool(ctx, {
+    when: ({ agent }) => ctx.get('agentPresets')?.presetForSession(agent.session) === 'bio',
+  }),
+  'inkstone-bio: bio_demo_protein',
+)</code></pre>
+    <p><code>when</code> 是 <code>tools.register()</code> 的第二个参数，不是 <code>defineTool()</code> 的选项。它的边界要记清楚：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>情形</th><th>行为</th></tr></thead>
+        <tbody>
+          <tr><td><code>when</code> 返回 false</td><td>工具对模型不可见；强行调用得到 <code>UNKNOWN_TOOL</code></td></tr>
+          <tr><td><code>when</code> 抛错</td><td><span class="no">整步准备失败</span>，错误码 <code>TOOL_ACTIVATION_FAILED</code>。不只是这一个工具不可用，所以谓词里不要放可能抛错的逻辑</td></tr>
+          <tr><td>模型步骤之外的调用</td><td>没有步骤工具集时，带 <code>when</code> 的工具一律不可执行</td></tr>
+          <tr><td>Bio 会话派生的 subagent</td><td>子会话头会继承父 agent 的现行预设，所以同样能看到</td></tr>
+          <tr><td>会话开始后再切换模式</td><td>拒绝，<code>agent-preset/locked</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">预设里的 Agent 委派、spawn 和 fork 的选择，见同系列的 <a href="vertical-subagent-integration-guide.html">《DSH 垂类 Subagent 扩展实施指南》</a>。</p>
+  </section>
+
+  <section id="client">
+    <h2><span class="num">07</span>Client 侧：一个包只有一个 bundle</h2>
+    <p>Host 侧可以拆成很多行，Client 侧不能。一个包的 <code>exports["./client"]</code> 只指向一个文件，这个文件用 <code>window.__ModuleLoader__.load({ id, factory })</code> 注册自己，id 就是包名。包里所有要在浏览器里跑的代码都得进这一个 bundle，要挂几个子插件就在 <code>apply</code> 里挂几个。</p>
+    <div class="diagram" role="img" aria-label="client 工厂里的同步 require 先查已物化模块，再查已注册未执行的工厂，都没有就抛错；表的内容是 shell 静态模块加启动图里已到达的工厂">
+      <p class="diagram-title">图 5 · 工厂里的 require 怎么查表</p>
+<pre class="tree">require(spec)
+├─ 已物化的模块                → 直接给出 exports
+├─ 已注册、还没执行的工厂      → 先递归执行，再给出 exports
+└─ 都没有                      → throw "missed the module table"
+
+表里有什么
+├─ shell 启动时种入的静态模块
+│     react · react/jsx-runtime · react-dom · react-dom/client · @deepseek-ai/cordis
+│     zod · @tanstack/react-virtual
+│     dsh-client-store · dsh-client-ui-slots · dsh-client-ui-primitives · dsh-client-ui-dockkit
+└─ 启动图里工厂已经到达的行      说明符 &lt;pkg&gt;/client 归一化为 &lt;pkg&gt;</pre>
+      <span class="src">packages/client/modules/src/client/system.ts · <b>makeRequire</b>；静态模块清单在 packages/client/web/src/platform.ts · <b>PLATFORM_MODULES</b></span>
+    </div>
+    <p>查表是同步的，表的内容只有两类：shell 预载的静态模块，和启动图里工厂已经到达的包。构建时决定哪些说明符保持 <code>require</code>、哪些内联，就是决定它们运行期去不去查这张表。</p>
+    <h3>dsh.client 的三个字段</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>字段</th><th>作用</th><th>容易误解的地方</th></tr></thead>
+        <tbody>
+          <tr><td><code>platform</code></td><td>必填；Web 这一侧只认 <code>web</code></td><td>不是别的值就会报声明格式错误</td></tr>
+          <tr><td><code>inject</code></td><td>包级依赖边：保证被依赖包的工厂先到达，再执行本包的工厂</td><td>类型注释明确写了“不是 Cordis 的服务注入”，也不参与启动图的排序</td></tr>
+          <tr><td><code>external</code></td><td>本包工厂会 <code>require</code> 的、基线之外的模块说明符，可以含 <code>&lt;pkg&gt;/client</code> 这样的子路径</td><td>它才是声明运行期依赖的字段。参与排序：被依赖者排前面，成环或声明自己都会报错</td></tr>
+          <tr><td><code>immediately</code></td><td>标记为第一阶段预取</td><td>省略表示和其他应用包同批加载</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout cyan"><strong>inkstone-bio 的实际情况</strong><br>打出来的 <code>lib/client.js</code> 运行期只 <code>require</code> 了 <code>react</code> 和 <code>react/jsx-runtime</code>，都是静态模块。所以 <code>dsh.client.inject</code> 里那三项对 <code>require</code> 没有作用，<code>tsdown.config.ts</code> 里那张 14 项的外部表也绝大多数没被用到。真正让服务就绪的是 client 插件自己导出的 <code>inject</code>：<code>slots</code>、<code>locale</code>、<code>documentPreviews</code>、<code>remote</code>、<code>remote.workspaceFiles</code>。</div>
+    <p>外部表和实际产物对不对得上，一条命令就能看：</p>
+<pre><code>grep -o 'require("[^"]*")' lib/client.js | sort | uniq -c</code></pre>
+    <h3>懒加载与内联</h3>
+    <p>大库不一定非要内联。启动图支持包内分包：工厂里用 <code>require.async('./client.&lt;name&gt;.js')</code> 取一个 chunk，chunk 脚本自己以 <code>{ id, chunk }</code> 的形式注册，文件名要匹配 <code>client.&lt;name&gt;.js</code>。问题在于打包器原生的分包产物是静态的相对路径 <code>require</code>，会直接命中 “missed the module table”；harness 自己的构建管线会把它们转换成上面的形式，独立的构建脚本没有这一层。</p>
+    <p>inkstone-bio 因此用了 <code>inlineDynamicImports</code>，把 3Dmol 整个内联进 <code>client.js</code>，产物约 950 KB。代价是每次页面加载都要多解析这部分；好处是完全不依赖 chunk 的到达时序。在独立构建脚本里把 chunk 接线打通是可行的方向 <span class="unverified">未实测</span>。</p>
+    <h3>Client 半边的失败是静默的</h3>
+    <p>Web 启动结束时会审计所有条目，但只有八个必需条目没激活才会让启动失败；其余条目的失败只在控制台写一条 <code>web boot: warning: N entries did not activate</code>。第三方插件不在必需名单里，所以 Client 半边挂了，服务端日志看不到，插件页面也可能照样显示已启用。验证 Client 行为必须到浏览器里做，办法见 §09。</p>
+  </section>
+
+  <section id="channel">
+    <h2><span class="num">08</span>两半之间怎么通信</h2>
+    <p>Host 和 Client 是两个互不相通的 Cordis 运行时：一个在 Node 里，一个在每个浏览器页面里。它们不共享 Context，服务和事件都不通，Cordis 自己没有任何跨运行时的机制。同一个运行时里的模块之间用普通的 Cordis 就够了：服务注入、事件、waterfall。</p>
+    <div class="diagram" role="img" aria-label="Host 的 Cordis 与 Client 的 Cordis 之间没有总线，各自只能经过 remote、gateway、connection 组成的 API 层">
+      <p class="diagram-title">图 6 · 唯一的跨边界通道</p>
+      <div class="split">
+        <div class="layer">
+          <p class="realm-title">HOST · Node 里的 Cordis</p>
+          <b>Host 半边 <code>lib/index.js</code></b>
+          <small>同一运行时里可直接用：tools · fs · session …</small>
+          <p class="realm-io"><b>对外只有一种出口</b><br>写在 <code>TypertRemoteService</code> 子类上的 <code>@Remote</code> 方法</p>
+        </div>
+        <div class="layer">
+          <p class="realm-title">CLIENT · 每个浏览器页面里的 Cordis</p>
+          <b>Client 半边 <code>lib/client.js</code></b>
+          <small>同一运行时里可直接用：slots · locale · remote …</small>
+          <p class="realm-io"><b>对外只有一种入口</b><br><code>ctx.remote.&lt;ns&gt;.&lt;method&gt;()</code></p>
+        </div>
+      </div>
+      <p class="bus">两边之间没有共享的 Context、服务或事件</p>
+      <div class="split"><div class="arrow-down">▼</div><div class="arrow-down">▼</div></div>
+      <div class="layer api">
+        <b>API 层</b>
+        <small><code>remote</code> 客户端调用面 → <code>gateway</code> 校验参数、解析对象、分发 → <code>connection</code> 承载 <code>/api</code>，HTTP 与 WebSocket 复用</small>
+      </div>
+      <span class="src">调用返回 <b>RemoteResult</b>：不抛异常，在 ok 与 error 两个分支上处理</span>
+    </div>
+    <h3>inkstone-bio 现在怎么通</h3>
+    <p>两个半边之间<b>没有任何直接通信</b>。Host 工具把 <code>.pdb</code> 写进会话工作区，Client 渲染体通过 harness 内置的 <code>workspaceFiles.readBytes</code> 把文件读回来。也就是说 Client 只和 harness 的 Host 说话，不和本插件的 Host 半边说话。</p>
+    <h3>按数据形态选通道</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>数据形态</th><th>通道</th><th>方向</th><th>代价与限制</th></tr></thead>
+        <tbody>
+          <tr><td>产物文件：要预览、要留存</td><td>工作区文件，Client 经内置 <code>workspaceFiles</code> 读取</td><td>Host 写盘，Client 读</td><td>零协议成本。限会话工作区内；整文件读取默认上限 32 MiB</td></tr>
+          <tr><td>会话过程数据：工具调用及其结果</td><td>会话记录。工具输出上的 <code>presentationMeta</code> 会随结果落到记录里</td><td>Host 到 Client</td><td>零协议成本。没挂专属卡片时前端用通用卡片；第三方能否注册自己的卡片渲染器没有核实 <span class="unverified">未实测</span></td></tr>
+          <tr><td>计算、查询、进度流</td><td>自带 Typert remote</td><td>Client 发起请求，Host 可以回流</td><td>要接契约生成管线，签名限制严格，见下文</td></tr>
+          <tr><td>大体积上传、RPC 之外的响应</td><td>Connection 上的精确 Fetch 路由</td><td>双向</td><td>要自己注册路由。harness 的 <code>deepseek-chat-import</code> 上传走的就是这条</td></tr>
+          <tr><td>少量配置下发</td><td>Host 侧 <code>Config</code> 的 volatile 字段同步到 client</td><td>Host 到 Client</td><td>只适合配置；这次没有展开核对 <span class="unverified">未实测</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>自带 remote：仓库外的插件也能做</h3>
+    <p>这是 harness 的一等做法。harness 自带的业务包，由客户端程序集 <code>api-remotes</code> 统一挂载，它只认一份写死的名单；仓库外的插件不在名单里，要自己在 client bundle 里挂载。<code>deepseek-chat-import</code> 就是这么做的，可以直接照抄。</p>
+    <div class="grid three">
+      <article class="card"><span class="label">HOST</span><h3>服务与方法</h3><p>服务继承 <code>TypertRemoteService</code>，暴露的方法打 <code>@Remote</code>。服务必须注册在根 Host Context 上，顶层行挂载的插件天然满足。</p></article>
+      <article class="card cyan"><span class="label">BUILD</span><h3>生成两份契约</h3><p>构建期由 typert 生成器产出 <code>lib/typert.host.*</code> 和 <code>lib/typert.remote-client.*</code>，分别通过 <code>./typert</code> 和 <code>./remote</code> 导出。</p></article>
+      <article class="card amber"><span class="label">CLIENT</span><h3>自己挂载</h3><p>client bundle 导入自己的 <code>./remote</code> 产物，调 <code>ctx.remote.$mount()</code>，再在 <code>inject</code> 里声明 <code>remote.&lt;ns&gt;</code>。</p></article>
+    </div>
+<pre><code>// Host：src/bio/index.ts
+import type { Context } from '@deepseek-ai/cordis'
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context { bio: BioService }
+}
+
+export default class BioService extends TypertRemoteService {
+  constructor(ctx: Context) { super(ctx, 'bio', { namespace: 'bio' }) }
+
+  @Remote
+  async rmsd(request: { a: string; b: string }, signal: AbortSignal): Promise&lt;{ value: number }&gt; {
+    signal.throwIfAborted()
+    return { value: await computeRmsd(request.a, request.b, signal) }
+  }
+}</code></pre>
+<pre><code>// Client：示意。apply 要改成 async 并返回 disposer，现有的 apply 是同步的
+import remote from '@inkstone/inkstone-bio/remote'   // 构建生成的 typert.remote-client.js
+
+export async function apply(ctx: ClientContext): Promise&lt;() => Promise&lt;void&gt;&gt; {
+  const unmountRemote = await ctx.remote.$mount(remote)
+  ctx.inject(['remote.bio', 'slots', 'locale'], registerUi)
+  return async () => { await unmountRemote() }
+}</code></pre>
+    <p>Host 侧不需要在 patch 里加行：<code>dsh-typert-loader</code> 会在包挂载时自动登记它的 <code>./typert</code> 产物，harness 自己的 patch 里没有一条 <code>/typert</code> 行。<code>package.json</code> 要补 <code>./typert</code> 和 <code>./remote</code> 两个导出，并把生成的四个文件写进 <code>files</code>。生成器有单包模式 <span class="unverified">未实测</span>，可以接进独立的 tsdown 构建。</p>
+    <h3>注意事项</h3>
+    <ul>
+      <li>签名限制很严：方法不能是泛型，参数必须是必填的简单标识符，不能解构、不能有默认值、rest 或可选参数；支持取消的方法把 <code>signal: AbortSignal</code> 放在最后一位。</li>
+      <li>契约一改，包括方法名、命名空间、参数、返回值，就要重新生成；只改方法体不用。</li>
+      <li>remote 对所有已连接的 Client 可见，不受工具那个 <code>when</code> 门禁约束。想只在 Bio 模式开放，要在 Host 方法里自己判断会话预设。</li>
+      <li>client bundle 里对 <code>./remote</code> 的引用必须被构建内联。它不是模块表里的条目，留作外部依赖会查表失败。</li>
+      <li>失败用一个 <code>RemoteError</code> 加错误码表达，码的格式是 <code>&lt;domain&gt;/&lt;reason&gt;</code>，在产生它的包里声明。</li>
+    </ul>
+  </section>
+
+  <section id="package">
+    <h2><span class="num">09</span>打包、安装与调试</h2>
+    <h3>手工打包最容易漏的两样</h3>
+    <ul>
+      <li><b><code>package.json</code></b>。它按 npm 约定不写进 <code>files</code>，所以按白名单拷文件的脚本必须手工补上。漏了的后果很隐蔽：插件管理器装完以后读不到 <code>dsh.bundle</code>，报 <code>not-bundle</code>，然后把安装回滚。inkstone-bio 踩过这一条。</li>
+      <li><b><code>pnpm-lock.yaml</code></b>。npm 和 pnpm 的 pack 都会把它丢掉，要原样放回产物里。</li>
+    </ul>
+    <p>另外注意 tgz 里的死重。inkstone-bio 的 <code>files</code> 写的是整个 <code>lib</code>，于是 <code>lib/types/**/*.js</code> 这些中间产物和两个 sourcemap 都被打进去了，其中 <code>client.js.map</code> 解压后 1.3 MB。运行时需要的只有两个 bundle 和 <code>.d.ts</code>。</p>
+    <h3>dsh.bundle 能声明什么</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>字段</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td><code>patch</code></td><td>一个 patch 文件，或按序应用的文件列表，路径相对包根</td></tr>
+          <tr><td><code>platforms</code></td><td>支持的 Node Host 平台；省略表示全平台</td></tr>
+          <tr><td><code>listedByDefault</code></td><td>是否在插件列表里默认展示；省略为 true</td></tr>
+          <tr><td><code>engines.dsh</code></td><td>支持的 harness 版本范围，不在 <code>dsh</code> 里，在 <code>engines</code> 里。运行中的 harness 不满足时拒绝安装和启动</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>层的顺序</h3>
+    <p>最终配置是在一棵空树上依次应用这些层得到的：profile 的 <code>dsh.profile.bundles</code> 列表里的每个 bundle patch，按列表顺序；然后是 profile 自己的 <code>cordis.patch.yml</code>；再是 home 级的 <code>cordis.patch.yml</code>；最后是各个 <code>--patch</code> 覆盖层。后一层按行 id 覆盖前一层，而且 <code>config</code> 是整体替换。两条推论：</p>
+    <ul>
+      <li>自己的 patch 要覆盖别人的行时，必须把那一行的 <code>config</code> 写全，不能只写改动的键。</li>
+      <li>用户可以在自己的 profile patch 里覆盖你的行，所以默认值要选得让人不想改。</li>
+    </ul>
+    <h3>什么时候必须重启</h3>
+    <p>安装或升级改的是 profile 的组合，不是已挂载插件的配置值。harness 的热更新只覆盖配置层，已挂载插件的 volatile 配置可以热重建，新插件行的重新组合是启动时的事。所以装完或升级完要重启 Host；想看到新的 Client 行为，还要重启之后硬刷新页面，已经打开的标签页会继续跑旧的 bundle。</p>
+    <h3>调试入口</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>想确认什么</th><th>怎么做</th></tr></thead>
+        <tbody>
+          <tr><td>我的行有没有进配置，在哪一层</td><td><code>dsh --profile &lt;name&gt; --dump-config</code>，每一层有一行 <code># == &lt;包名&gt;</code> 的标题</td></tr>
+          <tr><td>Client 半边有没有进启动图</td><td>浏览器控制台看 <code>window.__DSH_BOOT__.entries</code>，按 id 过滤</td></tr>
+          <tr><td>Client 半边为什么没激活</td><td>看控制台的 <code>web boot: warning</code>；桌面开发环境可以走渲染进程的 CDP 端口去执行脚本</td></tr>
+          <tr><td>预设是否可用</td><td>模式列表里看 Bio 模式有没有 broken 标记</td></tr>
+          <tr><td>产物与源码是否一致</td><td>比较 <code>lib/</code> 的构建时间和最后一次源码修改时间；把 tgz 里的文件和工作区逐个比对</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="hygiene">
+    <h2><span class="num">10</span>工程卫生：改机制时连带要改的东西</h2>
+    <p>下面每一条都是 inkstone-bio 在 2026-11-25 的梳理里实际发现的。它们不影响运行，但会在下一次改动时误导人。</p>
+    <h3>文档跟着机制走</h3>
+    <p>机制改过之后，散落在各处的描述不会自己更新。这个包里有两处对不上：</p>
+    <ul>
+      <li><code>package.json</code> 的 <code>protocolNotes.gating</code> 还写着“在 Agent 子作用域里注册”，那是被 <code>when</code> 方案取代之前的做法。</li>
+      <li><code>doc/design.md</code> 有两处说 3Dmol 是“chunk 懒加载”和“动态引入后读全局变量”，实际是静态导入加构建期内联；同一篇文档的“单文件”一节才是对的。</li>
+    </ul>
+    <p>把机制结论写进文档时，标上它是从哪次实测或哪段代码得出的。§04 里那条站不住的因果，就是一次实测现象被配了一个没有验证的解释。</p>
+    <h3>构建配置</h3>
+    <ul class="checklist">
+      <li>外部表和产物里实际的 <code>require</code> 对得上，见 §07 的那条命令。</li>
+      <li>没有重复的配置文件。inkstone-bio 的 <code>tsconfig.json</code> 和 <code>tsconfig.build.json</code> 内容完全相同。</li>
+      <li>没有硬编码的本机路径。inkstone-bio 的两个 tsconfig 和 <code>vitest.config.ts</code> 都写死了 harness 检出的绝对路径，后者还钉了一条带 hash 的 pnpm store 路径，换机器或重装依赖就失效。</li>
+      <li>没有残留的占位符。<code>pnpm-workspace.yaml</code> 里的 <code>allowBuilds</code> 还是 pnpm 生成的字面量 “set this to true or false”。</li>
+    </ul>
+    <h3>仓库里的遗留物</h3>
+    <ul>
+      <li>根目录的 <code>inkstone-bio-bundle-0.1.0.tgz</code> 是双包时代的产物，已被 git 跟踪。</li>
+      <li>根目录的 <code>pnpm-lock.yaml</code> 和 <code>node_modules</code> 还是三包布局时的；根 <code>package.json</code> 的 <code>build</code> 和 <code>test</code> 用 <code>pnpm -r</code> 递归，但根目录没有 <code>pnpm-workspace.yaml</code>，按理递归不到 <code>plugins/</code>，没有实跑验证 <span class="unverified">未实测</span>。</li>
+      <li><code>bundle/</code> 只剩 node_modules，<code>packages/</code> 是空目录。</li>
+    </ul>
+    <h3>构建产物入库时</h3>
+    <p>这个仓库把 <code>lib/</code> 和 <code>release/</code> 的 tgz 提交进了 git，为的是检出即可安装。代价是每次提交都要保证三者一致：源码、<code>lib/</code>、tgz。核对办法是看时间戳，以及把 tgz 里的文件和工作区逐个比对。2026-11-25 核对时三者一致。</p>
+  </section>
+
+  <section id="roadmap">
+    <h2><span class="num">11</span>落地顺序</h2>
+    <p>以 inkstone-bio 接下来要加“技能”和“取真实结构”为例，按风险从低到高排：</p>
+    <ol class="steps">
+      <li><b>先还文档债</b><span>把 §10 里那两处对不上的描述改掉，删掉根目录的遗留物。不改行为，只是让后面的判断有干净的依据。</span></li>
+      <li><b>补回 Bio 模式缺的内置技能</b><span>要么确认 Bio 会话能从别处拿到 <code>inkstone-doc</code>，要么给 Bio 预设接上技能目录。这一步顺便把 <code>baseUrl</code> 的指向验证清楚。</span></li>
+      <li><b>用子路径模块加自己的技能</b><span>新建 <code>src/skills/</code>，走程序化注册，放进 Bio 预设的 children。第一次做“同包多模块”，选最小的一个模块练手。</span></li>
+      <li><b>要前端和后端直接对话时，再加 remote</b><span>取真实结构、结构比对这类计算不适合落成文件。先在一个独立的小 spike 里把契约生成接进构建跑通，再并入正式的包。</span></li>
+      <li><b>最后才考虑懒加载</b><span>只有 bundle 大到影响启动时才值得去接 <code>require.async</code> 的构建转换。</span></li>
+    </ol>
+    <div class="takeaway">
+      <h2>最终建议：一个包，一条同名行，其余全是子路径</h2>
+      <ol>
+        <li>谈“模块”之前先说清是哪一层：包、行，还是运行时插件。</li>
+        <li>Host 侧按生命周期拆：要独立配置或独立可见范围的做成子路径行，其余并进现有半边。</li>
+        <li>Client 侧不拆：所有浏览器代码进同一个 bundle。</li>
+        <li>产物靠文件衔接，计算走 remote；不要为了通信而引入 remote。</li>
+        <li>机制结论写进文档时带上依据，实测现象和代码解释分开写。</li>
+      </ol>
+    </div>
+    <div class="next">
+      <span>模式专属能力的另一半是 Agent 的委派方式。</span>
+      <a href="vertical-subagent-integration-guide.html">继续读《DSH 垂类 Subagent 扩展实施指南》→</a>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="footer-inner"><span>DeepSeek Harness · 插件多模块指南</span><span>基于 0.2.2-rc.4 源码核对 · 2026-11-25</span></div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="从 Docker Sandboxes 的 microVM 架构，到 VMM、KVM、VirtualBox、VMware 的关系，再到 DeepSeek Harness 的原生多端适配与 Sandbox 源码实现；给出已有 DSH 基础、内网部署、体验优先场景下的选型与落地清单。">
+<title>从 Docker Sandboxes 到 DSH：Agent 跨平台运行时与 Sandbox 实践</title>
+<style>
+  :root {
+    --bg: #f4f6fb; --paper: #ffffff; --ink: #172033; --muted: #5d687c;
+    --line: #dfe5ef; --primary: #5b5bd6; --primary-soft: #ededff;
+    --cyan: #087e8b; --cyan-soft: #e4f7f7; --amber: #9a5a00; --amber-soft: #fff4da;
+    --green: #18764a; --green-soft: #e7f6ed; --red: #b34151; --red-soft: #fff0f2;
+    --dark: #111a2c; --code: #eaf0f7; --shadow: 0 16px 48px rgba(33, 43, 71, .08);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.8;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  a { color: var(--primary); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  a:hover { text-decoration-thickness: 2px; }
+  .skip { position: absolute; left: 16px; top: -80px; padding: 8px 14px; background: white; z-index: 5; }
+  .skip:focus { top: 16px; }
+  .hero { color: #f7f8ff; background: radial-gradient(circle at 85% 15%, rgba(76, 201, 240, .22), transparent 35%),
+    radial-gradient(circle at 10% 90%, rgba(157, 122, 255, .2), transparent 38%), var(--dark); }
+  .hero-inner, main, .footer-inner { width: min(1080px, calc(100% - 40px)); margin: 0 auto; }
+  .hero-inner { padding: 64px 0 54px; }
+  .eyebrow { margin: 0 0 14px; color: #91e3ea; font-size: .78rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+  h1 { margin: 0; max-width: 930px; font-size: clamp(2rem, 5vw, 3.55rem); line-height: 1.17; letter-spacing: -.035em; }
+  .subtitle { max-width: 850px; margin: 22px 0 0; color: #c2cbe0; font-size: 1.06rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 26px; }
+  .meta span { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 650;
+    border: 1px solid rgba(255,255,255,.16); color: #d8def0; background: rgba(255,255,255,.05); }
+  .hero-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .hero-links a { padding: 9px 15px; border-radius: 9px; text-decoration: none; font-weight: 650; font-size: .9rem; }
+  .hero-links .primary { color: var(--dark); background: #91e3ea; }
+  .hero-links .secondary { color: #e4e9f8; border: 1px solid rgba(255,255,255,.2); }
+  main { padding: 34px 0 64px; }
+  .toc { display: grid; grid-template-columns: 180px 1fr; gap: 24px; padding: 24px 28px; margin-bottom: 40px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+  .toc strong { font-size: .95rem; }
+  .toc ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 28px; margin: 0; padding-left: 22px; color: var(--muted); font-size: .9rem; }
+  .toc a { color: var(--ink); text-decoration: none; }
+  .toc a:hover { color: var(--primary); }
+  section { margin: 0 0 54px; }
+  h2 { margin: 0 0 18px; font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.3; letter-spacing: -.02em; }
+  h2 .num { display: inline-block; min-width: 40px; color: var(--primary); font-size: .85rem; letter-spacing: .08em; vertical-align: middle; }
+  h3 { margin: 28px 0 10px; font-size: 1.12rem; line-height: 1.45; }
+  p { margin: 10px 0; }
+  ul, ol { padding-left: 24px; }
+  li + li { margin-top: 6px; }
+  code { padding: .12em .38em; border-radius: 5px; background: var(--code); color: #24345c;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: .88em; }
+  pre { margin: 18px 0; padding: 22px; overflow-x: auto; border-radius: 14px; background: var(--dark); color: #dce6f7;
+    font: 500 .84rem/1.72 "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+  pre code { padding: 0; background: none; color: inherit; font-size: inherit; }
+  .lead { color: var(--muted); font-size: 1.04rem; }
+  .callout { padding: 20px 24px; margin: 20px 0; border-left: 4px solid var(--primary); border-radius: 0 12px 12px 0; background: var(--primary-soft); }
+  .callout strong:first-child { color: var(--primary); }
+  .callout.cyan { border-color: var(--cyan); background: var(--cyan-soft); }
+  .callout.cyan strong:first-child { color: var(--cyan); }
+  .callout.amber { border-color: var(--amber); background: var(--amber-soft); }
+  .callout.amber strong:first-child { color: var(--amber); }
+  .callout.red { border-color: var(--red); background: var(--red-soft); }
+  .callout.red strong:first-child { color: var(--red); }
+  .callout ul, .callout ol { margin: 8px 0 0; }
+  .grid { display: grid; gap: 16px; margin: 20px 0; }
+  .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .card { padding: 21px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+  .card h3 { margin: 0 0 8px; }
+  .card p:last-child { margin-bottom: 0; }
+  .card .label { display: block; margin-bottom: 8px; color: var(--primary); font-size: .75rem; font-weight: 800; letter-spacing: .1em; }
+  .card.cyan .label { color: var(--cyan); }
+  .card.amber .label { color: var(--amber); }
+  .diagram { padding: 24px; margin: 22px 0; border-radius: 16px; background: var(--dark); color: #e7edf9; box-shadow: var(--shadow); }
+  .diagram-title { margin: 0 0 16px; color: #91e3ea; font-size: .76rem; font-weight: 800; letter-spacing: .12em; }
+  .tree { white-space: pre; overflow-x: auto; font: 500 .86rem/1.75 "SFMono-Regular", Consolas, monospace; color: #dce6f7; }
+  .tree .c { color: #8fa0c0; }
+  .tree .g { color: #8fe3b4; }
+  .tree .y { color: #ffd58a; }
+  .steps { counter-reset: item; list-style: none; padding: 0; margin: 20px 0; }
+  .steps li { position: relative; min-height: 40px; padding: 0 0 18px 48px; }
+  .steps li::before { counter-increment: item; content: counter(item); position: absolute; left: 0; top: 0;
+    display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-weight: 800; }
+  .steps li:not(:last-child)::after { content: ""; position: absolute; left: 14px; top: 34px; bottom: 2px; width: 2px; background: #dcdff7; }
+  .steps b { display: block; }
+  .steps span { color: var(--muted); }
+  .table-wrap { margin: 20px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+  table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: .89rem; }
+  th, td { padding: 13px 15px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { background: #f0f3f9; color: #3a4760; font-size: .8rem; letter-spacing: .03em; }
+  tr:last-child td { border-bottom: 0; }
+  .yes { color: var(--green); font-weight: 700; }
+  .no { color: var(--red); font-weight: 700; }
+  .note { color: var(--muted); font-size: .88rem; }
+  .checklist { list-style: none; padding: 0; }
+  .checklist li { position: relative; padding: 9px 0 9px 30px; border-bottom: 1px solid var(--line); }
+  .checklist li::before { content: "✓"; position: absolute; left: 2px; color: var(--green); font-weight: 900; }
+  .takeaway { padding: 28px; border-radius: 16px; color: #eef2ff; background: linear-gradient(135deg, #242458, #153c4a); }
+  .takeaway h2 { color: white; }
+  .takeaway li::marker { color: #91e3ea; }
+  .next { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 22px 24px; margin-top: 38px;
+    border: 1px solid #c9c9f4; border-radius: 14px; background: var(--primary-soft); }
+  .next a { font-weight: 750; }
+  .source-list { list-style: none; padding: 0; }
+  .source-list li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .source-list code { word-break: break-all; }
+  footer { border-top: 1px solid var(--line); background: #edf1f7; }
+  .footer-inner { display: flex; justify-content: space-between; gap: 16px; padding: 24px 0; color: var(--muted); font-size: .84rem; }
+  @media (max-width: 760px) {
+    .grid.two, .grid.three { grid-template-columns: 1fr; }
+    .toc { grid-template-columns: 1fr; gap: 10px; }
+    .toc ol { grid-template-columns: 1fr; }
+    .hero-inner { padding: 44px 0 40px; }
+    .next, .footer-inner { align-items: flex-start; flex-direction: column; }
+  }
+  @media print {
+    body { background: white; font-size: 11pt; }
+    .hero { color: black; background: white; border-bottom: 2px solid #222; }
+    .subtitle, .meta span, .eyebrow { color: #444; }
+    .hero-links, .toc, .next, footer { display: none; }
+    .hero-inner, main { width: 100%; padding: 20px 0; }
+    .diagram, pre { color: black; background: #f4f4f4; box-shadow: none; border: 1px solid #bbb; }
+    .diagram-title, .tree, .tree .c, .tree .g, .tree .y { color: #333; }
+    .card, .callout { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">跳到正文</a>
+<header class="hero">
+  <div class="hero-inner">
+    <p class="eyebrow">Agent Runtime · Cross-platform · Sandbox</p>
+    <h1>从 Docker Sandboxes 到 DSH：Agent 跨平台运行时与 Sandbox 实践</h1>
+    <p class="subtitle">一次完整讨论的沉淀：先拆解 Docker 的 microVM、VMM 与 KVM，再回答“我们到底需不需要 VM、容器或 WSL”，最后深入 DeepSeek Harness 的原生多端适配、进程 Sandbox、文件策略与落地方案。</p>
+    <div class="meta"><span>Docker Sandboxes</span><span>VMM / KVM</span><span>原生多端适配</span><span>DSH Sandbox</span><span>源码调研</span><span>2026-12-10</span></div>
+    <div class="hero-links">
+      <a class="primary" href="#conclusion">先看结论</a>
+      <a class="secondary" href="#dsh-sandbox">直接看 DSH Sandbox</a>
+      <a class="secondary" href="../index.html">返回 Agent 目录</a>
+    </div>
+  </div>
+</header>
+<main id="content">
+  <nav class="toc" aria-label="文章目录">
+    <strong>阅读路径</strong>
+    <ol>
+      <li><a href="#conclusion">结论与适用前提</a></li>
+      <li><a href="#docker">Docker Sandboxes 怎么做</a></li>
+      <li><a href="#vmm">VMM、KVM、VirtualBox、VMware</a></li>
+      <li><a href="#tradeoff">VM、容器、WSL 还是原生</a></li>
+      <li><a href="#dsh-cross-platform">DSH 的多端适配</a></li>
+      <li><a href="#based-on-dsh">已有 DSH 基础还要做什么</a></li>
+      <li><a href="#dsh-sandbox">DSH Sandbox 总体架构</a></li>
+      <li><a href="#sandbox-backends">Linux、macOS、Windows 后端</a></li>
+      <li><a href="#fs-escalation">文件工具、升权与故障关闭</a></li>
+      <li><a href="#implementation">基于 DSH 的落地清单</a></li>
+      <li><a href="#decision">最终选型与常见误判</a></li>
+      <li><a href="#sources">资料来源与核对范围</a></li>
+    </ol>
+  </nav>
+
+  <section id="conclusion">
+    <h2><span class="num">01</span>结论与适用前提</h2>
+    <p class="lead">这组问题不能脱离场景回答。本文最后收敛到的是一个非常具体的前提：<strong>用户主要在内网，安全隔离不是第一目标；Windows 机器资源有限，安装步骤和运行体验优先；产品已经基于 DeepSeek Harness（DSH）开发。</strong></p>
+    <div class="callout cyan">
+      <strong>在这个前提下，最终建议</strong>
+      <ul>
+        <li><b>不自研 VMM，也不默认引入 MicroVM。</b>使用 VM 和自研 VMM 是两件事；前者有明确隔离收益，后者是巨大的跨平台底层工程。</li>
+        <li><b>不为了“跨平台”引入 Docker 或 WSL。</b>容器是把应用适配转移到 Linux 用户态，同时新增运行时、文件、网络和安装适配，并不消除平台工作。</li>
+        <li><b>沿用 DSH 的原生执行体系。</b>Node/TypeScript 核心共享，Electron 复用 Web UI，POSIX 走 bash/PTY，Windows 走 pwsh/ConPTY，无需 Docker、WSL 或额外 Linux 内核。</li>
+        <li><b>直接复用 DSH Sandbox。</b>它是文件效果策略与 OS 原生 runner，不是完整安全边界；适合防误写，不应被包装成网络、读取和凭据全面隔离。</li>
+      </ul>
+    </div>
+    <div class="grid three">
+      <article class="card"><span class="label">隔离优先</span><h3>MicroVM 很合理</h3><p>需要独立内核、root、私有 Docker daemon、完整环境快照时，选择现成 VMM，而不是自己写。</p></article>
+      <article class="card cyan"><span class="label">体验优先</span><h3>原生 Runner 更直接</h3><p>只需要执行 Agent、读写工作区和运行项目命令时，原生进程减少安装、资源和兼容成本。</p></article>
+      <article class="card amber"><span class="label">已有 DSH</span><h3>边际适配不大</h3><p>在 DSH 已支持的 OS/架构范围内，主要审计自己的插件、原生依赖和发布流程，不重写底层。</p></article>
+    </div>
+  </section>
+
+  <section id="docker">
+    <h2><span class="num">02</span>Docker Sandboxes 大概是怎么做的</h2>
+    <p class="lead">一句话概括：<strong>跨平台 microVM 运行时 + VM 内完整开发环境 + 宿主机侧网络/密钥代理 + OCI 镜像分发。</strong>它真正产品化的地方，是把虚拟机隔离包装得像 <code>docker run</code> 一样简单。</p>
+    <div class="diagram" role="img" aria-label="Docker Sandboxes 宿主机与 microVM 架构">
+      <p class="diagram-title">图 1 · Docker Sandboxes 的逻辑结构</p>
+<pre class="tree">┌──────────────── 宿主机：macOS / Windows / Linux ────────────────┐
+│ sbx CLI → 本地管理进程 → Docker 自研 VMM                       │
+│                    ├─ 网络代理：策略检查、注入真实 API Key       │
+│                    ├─ Secret Store：凭证留在宿主机              │
+│                    ├─ MCP Gateway：按沙箱代理工具调用           │
+│                    └─ virtiofs：共享指定工作目录                │
+│                                                              │
+│   ┌──────────────── Sandbox microVM ────────────────┐         │
+│   │ 独立 Linux 内核、文件系统、网络栈                 │         │
+│   │ Agent + Git + 编译器 + Node / Python / ...        │         │
+│   │ 私有 Docker Engine → Agent 创建的业务容器         │         │
+│   └─────────────────────────────────────────────────┘         │
+└────────────────────────────────────────────────────────────────┘</pre>
+    </div>
+    <h3>每个 Sandbox 是独立 microVM</h3>
+    <p>每个环境有自己的 Linux 内核、文件系统、网络栈和 Docker Engine。与共享宿主内核的普通容器相比，它提供的是硬件辅助虚拟化边界。Agent 在 VM 内获得 root、安装系统包、构建镜像或运行 Compose，原则上都只影响该 VM。</p>
+    <p>“每个 Agent 一台物理机”并不是它的含义；实际仍由宿主机虚拟化层复用物理 CPU 的 Intel VT-x 或 AMD-V 能力。</p>
+    <h3>私有 Docker Engine 是关键差异</h3>
+    <p>把宿主 <code>/var/run/docker.sock</code> 挂给不可信 Agent，往往等于交出宿主控制权；传统 Docker-in-Docker 又常要求特权模式。Docker Sandboxes 把 <code>dockerd</code> 放进每个 microVM，因此 Agent 获得完整 Docker 工作流，却接触不到宿主 daemon。</p>
+    <h3>开发环境仍用镜像描述和分发</h3>
+    <p>Dockerfile 负责安装 Agent 与开发工具，Kit YAML 描述启动命令、网络规则、凭证和初始化文件。内置 Agent 可解析为 <code>docker.io/sbx/&lt;NAME&gt;:latest</code> 一类镜像。这里复用了 Docker 擅长的构建、缓存和分发，VM 负责边界。</p>
+    <h3>工作区、网络与密钥</h3>
+    <ul>
+      <li><b>工作区：</b>直接挂载通过 virtiofs 文件系统直通，不是持续双向同步；也支持不挂载和私有 Git clone。</li>
+      <li><b>网络：</b>出站 TCP 经宿主代理，HTTP/HTTPS 使用 forward proxy，其他 TCP 可透明转发；UDP 默认关闭，ICMP 被阻止。</li>
+      <li><b>凭证：</b>VM 中只有占位值，请求离开 VM 后，宿主代理按策略将占位值替换为真实认证头。Agent 能使用 Key，但看不到原文。</li>
+      <li><b>MCP：</b>Agent 连接受控 Gateway；本地 stdio MCP server 可以在宿主侧运行，因此这也是明确的宿主交互面。</li>
+    </ul>
+    <h3><code>sbx move</code> 不是热迁移</h3>
+    <p>它捕获源沙箱文件系统快照，保存为模板镜像，传到另一端并创建新沙箱。运行中进程、内存、socket、宿主挂载、托管密钥和网络策略不按“同一台 VM 无缝搬过去”的方式迁移，源与目标之后也不会持续同步。</p>
+    <div class="callout amber"><strong>营销话术需要换算成工程边界</strong><br>“No path back to the host”是简化表达。直接挂载的工作区、SSH agent forwarding、宿主侧 MCP server、剪贴板写入等仍然存在。准确理解应是：<b>默认强隔离，再通过受控通道开放必要能力</b>。</div>
+  </section>
+
+  <section id="vmm">
+    <h2><span class="num">03</span>VMM、KVM、VirtualBox、VMware 有什么关系</h2>
+    <p class="lead">最重要的分层是：<strong>KVM 这类宿主能力不等于完整 VMM；Docker 自研 VMM 也不等于重新实现 KVM 或 Intel VT-x。</strong></p>
+    <div class="diagram" role="img" aria-label="虚拟化分层">
+      <p class="diagram-title">图 2 · 从 Agent 到物理 CPU</p>
+<pre class="tree">Agent / Docker Engine / 开发工具
+────────────────────────────────
+Guest Linux 内核
+────────────────────────────────
+虚拟 CPU、内存、磁盘、网卡、virtio 设备
+────────────────────────────────
+VMM：Docker VMM / Firecracker / QEMU / VirtualBox / VMware
+────────────────────────────────
+宿主接口：Linux KVM / macOS Hypervisor.framework / Windows WHP
+────────────────────────────────
+硬件支持：Intel VT-x / AMD-V
+────────────────────────────────
+物理 CPU</pre>
+    </div>
+    <h3>KVM 是发动机，VMM 负责整台机器</h3>
+    <p>KVM 是 Linux 内核提供的虚拟化能力，利用 CPU 硬件扩展运行虚拟 CPU、管理 VM 内存等。QEMU、Firecracker、Cloud Hypervisor 等用户态 VMM 再通过 <code>/dev/kvm</code> 创建机器并提供虚拟设备。</p>
+    <p>Docker 官方说明其自研 VMM 在 Linux 上使用 KVM，在 macOS 使用 Hypervisor.framework，在 Windows 使用 Windows Hypervisor Platform（WHP）。其动因是统一三端产品体验，而不是取代这些宿主接口。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>方案</th><th>定位</th><th>与 microVM 的主要区别</th></tr></thead>
+        <tbody>
+          <tr><td>VirtualBox</td><td>通用桌面虚拟化产品</td><td>提供完整虚拟硬件、图形控制台、广泛 Guest OS 支持；不是只给 Agent 用的瘦运行时</td></tr>
+          <tr><td>VMware Workstation</td><td>Hosted VM 产品</td><td>类似完整电脑；ESXi 则属于另一类裸机 Hypervisor 产品</td></tr>
+          <tr><td>QEMU</td><td>功能完整的 VMM/设备模拟器</td><td>硬件与机器类型丰富，通用性强，设备面也更大</td></tr>
+          <tr><td>Firecracker</td><td>面向云工作负载的极简 VMM</td><td>只保留必要 virtio 设备，主要面向 Linux/KVM</td></tr>
+          <tr><td>Docker VMM</td><td>面向 Docker 桌面沙箱的专用 VMM</td><td>隐藏 VM 配置与窗口，统一三端生命周期和开发者体验</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>MicroVM 通常去掉显示、声卡、USB 与大量历史设备，只启动 Linux 和特定工作负载。可以把它理解为：<strong>把 VMware 的窗口、硬件配置和系统安装全部藏起来，只暴露 run / exec / stop / rm。</strong></p>
+    <h3>它需要开启虚拟化吗？虚拟化层还可能有漏洞吗？</h3>
+    <p>答案都是肯定的。硬件辅助虚拟化依赖固件和 OS 支持；KVM、HVF、WHP、VMM、virtio 设备、文件共享和宿主控制进程都可能出现漏洞。成熟、审计广泛不等于没有漏洞，更不能推出“几乎没有 VM 逃逸风险”。</p>
+    <p>MicroVM 的安全收益之一是减少设备模拟与代码面，而不是把风险变成零。攻击面还包括 virtiofs、宿主代理、工作区通道和凭证代理。</p>
+  </section>
+
+  <section id="tradeoff">
+    <h2><span class="num">04</span>VM、容器、WSL 还是原生：到底怎么选</h2>
+    <p class="lead">“使用 MicroVM 很愚蠢”不是正确结论；<strong>在不需要其收益时引入它，或者为了统一体验从零自研 VMM，才可能很不划算。</strong></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>需求</th><th>合理选择</th><th>主要原因</th></tr></thead>
+        <tbody>
+          <tr><td>独立内核、root、私有 Docker daemon、强爆炸半径</td><td>现成 VMM 驱动的 MicroVM</td><td>隔离与环境状态收益明确，不必自研底层</td></tr>
+          <tr><td>统一 Linux 用户态、复现系统依赖、已有容器工作流</td><td>容器</td><td>OCI 镜像和 Linux 环境标准化有实际价值</td></tr>
+          <tr><td>Windows 上明确需要 Linux 工具和语义</td><td>WSL2</td><td>避免自己移植整套 Linux 用户态，但接受安装与资源成本</td></tr>
+          <tr><td>跨平台 Agent、原生工具可用、低资源与少安装优先</td><td>原生 Task Runner</td><td>没有额外 VM、daemon、镜像层和文件系统边界</td></tr>
+          <tr><td>现有 VMM 已阻碍核心体验，且有专门虚拟化团队</td><td>才评估自研 VMM</td><td>需要长期维护 vCPU、内存、设备、快照和三端平台问题</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>容器不会消灭适配，只会转移适配</h3>
+    <p>容器把应用统一进 Linux 用户态，使应用主要适配 Linux；但团队随之要处理 Docker Desktop/WSL/VM 安装、路径转换、文件挂载、端口、代理、镜像缓存和磁盘清理。</p>
+    <p>如果 Agent 本身已经跨平台，又没有 Linux-only 依赖，这层交换通常不划算。WSL2 适合“明确需要 Linux”的用户，不适合作为普通 Windows 用户运行原生 Agent 的强制前置条件。</p>
+    <h3>原生方案的产品形态</h3>
+    <div class="diagram" role="img" aria-label="原生 Agent 执行器">
+      <p class="diagram-title">图 3 · 不需要 VM 时的最小架构</p>
+<pre class="tree">Agent UI / CLI
+      │
+原生后台服务
+      ├─ 会话与工作目录管理
+      ├─ 子进程启动、取消和进程树清理
+      ├─ Node / Python 等工具链版本管理
+      ├─ 日志、超时与产物收集
+      └─ 各 OS 安装包和内网更新</pre>
+    </div>
+    <p>每个任务可使用独立目录或 Git worktree，Windows 用 Job Objects，Unix 用进程组；工具链按 OS/CPU 架构分发。此时产品的技术定位是<strong>跨平台 Agent Runtime / Task Runner</strong>，而不是 VM 或容器平台。</p>
+    <div class="callout red"><strong>安全不是唯一收益，但也不能偷换概念</strong><br>MicroVM 还可减少项目间环境污染、提供完整快照；原生执行也能通过目录隔离和进程管理防误操作。反过来，DSH 原生 Sandbox 不应被描述成与 MicroVM 等价的强隔离。</div>
+  </section>
+
+  <section id="dsh-cross-platform">
+    <h2><span class="num">05</span>DSH 的多端适配怎么做</h2>
+    <p class="lead">DSH 的基本路线正是原生执行：<strong>共享 TypeScript Agent 核心，复用 Web UI，平台差异收敛到 subprocess、shell、原生依赖和安装发布。</strong>Web/CLI 不要求容器，Desktop 也不要求 WSL。</p>
+    <div class="diagram" role="img" aria-label="DSH Web、Desktop 与各平台子进程">
+      <p class="diagram-title">图 4 · DSH 的共享核心与平台适配</p>
+<pre class="tree">┌──────────── 同一套 TypeScript Agent / 插件系统 ────────────┐
+│ Web：系统 Node.js + 浏览器                                  │
+│ Desktop：Electron 薄壳 + 内置 dsh / pnpm / Node / Python    │
+└──────────────────────────┬─────────────────────────────────┘
+                           │ ctx.subprocess / ctx.shell
+              ┌────────────┼────────────┐
+           Linux         macOS        Windows
+           bash/zsh      bash/zsh      pwsh
+           PTY           PTY          ConPTY
+           systemd/PGID  PGID         Job Objects / taskkill</pre>
+    </div>
+    <h3>Web 与 Desktop 共享实现</h3>
+    <ul>
+      <li><b>Web：</b><code>npx @deepseek-ai/dsh web</code> 启动本地 Node Host，浏览器打开 UI。</li>
+      <li><b>Desktop：</b>Electron 加载同一套 Web 应用，通过 <code>ELECTRON_RUN_AS_NODE=1</code> 启动 Host。</li>
+      <li><b>运行时：</b>Desktop 内置完整生产依赖和 pnpm，核心包首次启动不在线安装；还携带独立 Node、Python 和部分 Office/数据依赖。</li>
+      <li><b>状态：</b>Desktop 与 CLI 可共享会话和设置，但隔离可执行包、插件激活和锁文件，避免版本互相污染。</li>
+    </ul>
+    <p>调研时仓库的 Desktop 发布目标为 Windows x64、macOS ARM64、macOS x64；Linux 可走 Web/CLI，但不是当前官方 Desktop 发布目标。该矩阵是快速迭代的现状，不应理解为永久边界。</p>
+    <h3>进程与终端的平台差异</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>层</th><th>Linux / macOS</th><th>Windows</th></tr></thead>
+        <tbody>
+          <tr><td>Shell</td><td>bash / zsh，POSIX 语义</td><td>PowerShell 7 / pwsh，一次性与持久工具</td></tr>
+          <tr><td>终端</td><td><code>node-pty</code> 分配真实 PTY</td><td><code>node-pty</code> + ConPTY，随包携带 conpty.dll / OpenConsole.exe</td></tr>
+          <tr><td>进程所有权</td><td>Linux 优先 user-systemd scope；不支持时用 PGID；macOS 使用进程组/观察 fallback</td><td>原生 helper 将普通命令加入 Job Object；进程表检查与 <code>taskkill /T</code></td></tr>
+          <tr><td>进程检查</td><td>POSIX 进程树、前台进程组、部分精确 stdin-wait 证据</td><td><code>koffi</code> + Toolhelp32；没有同样的精确 stdin-wait 档</td></tr>
+          <tr><td>信号</td><td>SIGINT、SIGTERM、SIGKILL 等 POSIX 语义</td><td>Ctrl-C 输入、控制台事件与 taskkill 映射；部分信号明确不可用</td></tr>
+          <tr><td>其他</td><td>GUI 启动时读取登录 shell 环境</td><td>处理 PATHEXT、ComSpec、路径、窗口隐藏与注册表环境</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Persistent shell 也不是把 <code>bash</code> 改成 <code>pwsh</code> 就结束：bash 用 PS1/PROMPT_COMMAND 等机制判断就绪，pwsh 需要注入 prompt 函数、处理 PSReadLine 回显、UTF-8、退出码和包装命令。Windows/macOS 缺少 Linux 的精确等待证据时，会结合 prompt marker、静默和超时。</p>
+    <h3>安装发布才是产品化的大头</h3>
+    <p>DSH 还维护 Windows NSIS 当前用户安装器、签名、PATH 与卸载，macOS DMG/ZIP、Developer ID 签名、公证和 stapling，按 OS/CPU 筛选原生依赖，并对实际安装包做 smoke test 和升级验证。</p>
+    <div class="callout amber"><strong>没有 VM，不等于很轻</strong><br>Electron + Node + 内置 Python/Office 依赖仍有内存、磁盘与安装包成本。若最在意老 Windows 机器，应该借鉴 DSH 的原生执行层，而不是不加选择地照搬全部桌面运行时。</div>
+  </section>
+
+  <section id="based-on-dsh">
+    <h2><span class="num">06</span>既然已经基于 DSH，还要做多少适配</h2>
+    <p class="lead"><strong>如果主要增加自己的 Agent、插件、模型配置和 UI，并接受 DSH 当前支持矩阵，那么多端适配的边际工作量确实不大。</strong>不需要再引入一层容器或 MicroVM。</p>
+    <div class="grid two">
+      <article class="card"><span class="label">直接继承</span><h3>DSH 已有的底层工作</h3><p>Node/TS 核心、bash/pwsh、PTY/ConPTY、进程树清理、Electron、内置运行时、Windows/macOS 打包和更新体系。</p></article>
+      <article class="card amber"><span class="label">自己负责</span><h3>新增代码与产品组合</h3><p>自定义工具的路径和 shell 假设、原生二进制、目标平台、端到端工作流、版本锁定与升级验证。</p></article>
+    </div>
+    <ol class="steps">
+      <li><b>审计自定义插件</b><span>检查写死的 <code>/tmp</code>、路径分隔符、bash 字符串、Linux-only 工具和按 OS/CPU 分发的原生依赖。</span></li>
+      <li><b>冻结支持矩阵</b><span>Windows x64 与 macOS ARM64/x64 可沿用 Desktop；Linux 优先 Web/CLI；Windows ARM、Linux Desktop、移动端需要另做评估。</span></li>
+      <li><b>验证自己的产品，而非重测整个 DSH</b><span>至少覆盖启动任务、文件修改、命令执行、取消、子进程清理、关闭、安装和升级。</span></li>
+      <li><b>控制上游升级节奏</b><span>DSH 仍处开发者预览并明确存在破坏性变更。固定版本、维护必要 patch、验证后升级，不实时追 master。</span></li>
+    </ol>
+  </section>
+
+  <section id="dsh-sandbox">
+    <h2><span class="num">07</span>DSH Sandbox：不是容器，而是策略与原生 Runner</h2>
+    <p class="lead">DSH Sandbox 与宿主机共享内核和文件系统。它由<strong>统一文件策略、各 OS 原生进程限制器、文件工具路径围栏和一次性人审升权</strong>组成，主要解决“不要把文件写到工作区之外”，不是完整环境隔离。</p>
+    <div class="diagram" role="img" aria-label="DSH Sandbox 调用链">
+      <p class="diagram-title">图 5 · 一次受限 shell 调用</p>
+<pre class="tree">Agent 调用 bash / pwsh
+          │
+          ▼
+ctx.sandboxPolicy.resolve(session)
+确定本次模式、工作区、额外可写目录
+          │
+          ▼
+ctx.sandbox.confine(argv, policy)
+选择平台 runner，返回包装后的 argv
+          │
+          ▼
+dsh-bash-sandbox / dsh-pwsh-sandbox
+通过 ctx.subprocess 启动包装命令
+          │
+          ▼
+正常执行 / 策略拒绝 / runner 自身故障</pre>
+    </div>
+    <p><code>confine()</code> 不直接替调用方运行命令，而是返回 <code>ConfinedArgv</code>：</p>
+    <ul>
+      <li><code>argv</code>：调用方接下来真正 spawn 的命令。</li>
+      <li><code>enforcement</code>：<code>full</code> 或 <code>partial</code>。</li>
+      <li><code>denialSignatures</code>：识别该后端正常实施时的拒绝。</li>
+      <li><code>runnerFailureRules</code>：识别沙箱在目标命令运行前发生的故障。</li>
+    </ul>
+    <h3>三种模式的真实含义</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>模式</th><th>文件效果</th><th>不能据此推断什么</th></tr></thead>
+        <tbody>
+          <tr><td><code>read-only</code></td><td>禁止写入与删除，必要的 sink 除外</td><td>不是“禁止读取”；宿主文件读取通常仍开放</td></tr>
+          <tr><td><code>workspace-write</code></td><td>允许写工作区、支持的额外目录和后端临时区域</td><td>不代表网络、密钥、工作区外读取被限制</td></tr>
+          <tr><td><code>danger-full-access</code></td><td>完全绕过 Sandbox，直接 spawn 原始 argv</td><td>不是更宽的 Sandbox profile，而是显式不隔离</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>每次调用的生效策略优先级为：</p>
+    <div class="diagram"><pre class="tree">本次获批的临时升权
+    &gt; 当前 Session 保存的模式
+    &gt; 部署默认模式</pre></div>
+    <p>Session 模式以 <code>sandbox/mode</code> 事件写入会话日志，可跨重启恢复；不同 Session 独立解析自己的工作区。策略随每次调用传递，不是固定在 Provider 上的全局单值。</p>
+    <div class="callout red"><strong>“full”也只针对承诺的文件效果</strong><br>DSH 的 SandboxMode 不提供统一的网络、进程可见性、设备或凭据策略。<code>full</code> 不代表完整安全沙箱；Windows ACL 和旧 Landlock ABI 还会明确返回 <code>partial</code>。</div>
+  </section>
+
+  <section id="sandbox-backends">
+    <h2><span class="num">08</span>Linux、macOS、Windows 后端</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>平台</th><th>后端</th><th>核心机制</th><th>主要边界</th></tr></thead>
+        <tbody>
+          <tr><td>Linux</td><td>Bubblewrap，优先</td><td>只读根挂载、私有 PID namespace、可写 bind、私有 /tmp</td><td>依赖非特权 namespace；读取与网络不受同一策略限制</td></tr>
+          <tr><td>Linux</td><td>Landlock，备选</td><td>预编译 launcher、<code>no_new_privs</code>、跨 exec 继承的内核文件规则</td><td>旧 ABI 为 partial；主要是文件限制</td></tr>
+          <tr><td>macOS</td><td>Seatbelt</td><td><code>sandbox-exec</code>，deny file-write* 后开放指定目录</td><td>依赖 Apple 已弃用但仍交付的机制</td></tr>
+          <tr><td>Windows</td><td>ACL + Restricted Token</td><td>限制 SID、Low Integrity、目录 ACL、Job Object</td><td>明确 partial；读取/网络开放，硬链接和 AppContainer ACL 等边界</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Linux：Bubblewrap → Landlock</h3>
+    <p>Bubblewrap profile 的关键参数是：</p>
+<pre><code>--ro-bind / /          整个宿主文件系统只读
+--dev /dev             新的 /dev
+--unshare-pid          私有 PID 命名空间
+--proc /proc           对应的 procfs
+--die-with-parent      父进程退出时清理
+--tmpfs /tmp           workspace-write 下的私有临时目录
+--bind &lt;workspace&gt;     工作区可写</code></pre>
+    <p>bwrap 因此还隐藏宿主进程；但文件读取与网络不属于这套策略的限制范围。如果 bwrap 不可用，DSH 选择随包预编译的 Landlock launcher，避免要求用户安装编译工具链。</p>
+    <h3>macOS：Seatbelt</h3>
+    <p>策略是默认允许、拒绝 <code>file-write*</code>，再为工作区、临时目录和额外目录添加 allow。路径先规范化，例如 <code>/tmp</code> 解析为 <code>/private/tmp</code>。当前实现对承诺的文件效果报告 full，但 API 的弃用状态是长期维护风险。</p>
+    <h3>Windows：ACL + Restricted Token</h3>
+    <ol class="steps">
+      <li><b>建立工作区身份</b><span>为规范工作区路径生成确定性写入 SID，物化常驻 ACE 与 Low Integrity 标签。</span></li>
+      <li><b>建立 Session 私有临时能力</b><span>每个活跃 Session/工作区组合使用随机临时目录与不同 SID，避免互相写临时区。</span></li>
+      <li><b>复制并限制令牌</b><span>生成 <code>WRITE_RESTRICTED</code> 令牌，携带登录/Everyone/工作区/临时 SID，并降为 Low Integrity。</span></li>
+      <li><b>执行与清理</b><span>runner 启动包装命令，将子进程放入 <code>KILL_ON_JOB_CLOSE</code> Job，退出时撤销临时授权。</span></li>
+    </ol>
+    <p>Windows 的写入检查同时涉及普通 SID、restricting SID 和完整性级别。它限制写入与删除，但不以同样方式限制读取、网络与进程可见性。工作区 ACL/Low 标签会驻留，首次授权可能遍历整棵目录树；额外可写根目录目前只对 Harness 文件工具生效，Windows 受限进程会忽略这些额外授权。</p>
+  </section>
+
+  <section id="fs-escalation">
+    <h2><span class="num">09</span>文件工具、升权与故障关闭</h2>
+    <h3><code>write</code>/<code>edit</code> 需要另一执行点</h3>
+    <p>进程内文件工具不会启动子进程，无法通过 argv 包装限制。DSH 使用 <code>dsh-fs-sandbox</code> 在 Node 进程内执行：</p>
+    <ul>
+      <li><code>read-only</code>：直接拒绝变更。</li>
+      <li><code>workspace-write</code>：规范化真实路径，检查目标是否位于可写根集合。</li>
+      <li><code>danger-full-access</code>：直接委托本地文件系统。</li>
+    </ul>
+    <p>实现处理 <code>..</code>、符号链接、Windows 大小写和短文件名等情况，但官方明确把它定义为<strong>可信代码中的策略围栏，而不是内核边界</strong>。检查到系统调用之间仍有窄的 TOCTOU 窗口。</p>
+    <div class="callout red"><strong>自定义插件可能绕过 Sandbox</strong><br>DSH Sandbox 不是对 Node 进程的全局拦截。直接使用 <code>child_process.spawn()</code> 或 <code>node:fs</code> 的插件可能绕开它；需要遵守策略的能力必须走受约束的 <code>ctx.shell</code> 与 <code>ctx.fs</code>。</div>
+    <h3>拒绝后的一次性人审升权</h3>
+    <ol class="steps">
+      <li><b>实际发生拒绝</b><span>内核 runner 或文件围栏阻止文件操作。</span></li>
+      <li><b>返回统一拒绝标记</b><span>模型看到 <code>[sandbox: file access denied ...]</code> 和可用升权提示。</span></li>
+      <li><b>带理由重试</b><span>工具参数携带 <code>sandbox_permissions + justification</code>，请求最窄的更宽模式。</span></li>
+      <li><b>只授权本次调用</b><span>用户批准后仅这次执行放宽，不写入长期 Session 配置。</span></li>
+    </ol>
+    <h3>Fail-closed，不静默放行</h3>
+    <p>没有可用 runner、ACL 准备失败或 runner 自身无法启动时，DSH 返回 <code>SANDBOX_UNAVAILABLE</code> 等错误，绝不把受限请求静默退化为无限制执行。结果分类先判断 runner 故障，再判断策略拒绝；这些诊断部分依赖 stderr 方言，因此属于结果归因，不是带外、不可伪造的内核通知协议。</p>
+  </section>
+
+  <section id="implementation">
+    <h2><span class="num">10</span>基于 DSH 的落地清单</h2>
+    <p class="lead">不建议自研一套跨平台 runner。对已有 DSH 基础的产品，正确切入点是<strong>组合现有 Provider、约束自己的工具入口、明确产品默认策略和验证矩阵</strong>。</p>
+    <h3>最小组合</h3>
+<pre><code>- id: sandbox
+  name: '@deepseek-ai/dsh-sandbox-local'
+
+- id: sandbox-policy
+  name: '@deepseek-ai/dsh-sandbox-policy'
+  config:
+    mode: workspace-write
+    workspaceRoot: !!js process.cwd()
+
+- id: bash
+  name: '@deepseek-ai/dsh-bash-sandbox'</code></pre>
+    <p>DSH base bundle 已接好主要组合。实际产品通常只需要决定默认模式、人审方式和目标平台，不需要重写上述包。</p>
+    <h3>自定义能力必须遵守的接线</h3>
+    <ul class="checklist">
+      <li>自定义命令通过受约束的 <code>ctx.shell</code>，不直接启动宿主进程。</li>
+      <li>自定义文件修改通过受约束的 <code>ctx.fs</code>，不直接调用任意 <code>node:fs</code> 写入。</li>
+      <li>每次调用携带当前 Session，让模式与工作区正确解析。</li>
+      <li>保留 <code>full</code>/<code>partial</code> 事实，不在 UI 中把 partial 包装成强安全承诺。</li>
+      <li>需要更宽权限时复用现有审批流程，不在插件里另造隐式绕过。</li>
+      <li>Windows 额外可写目录、临时区和已有目录树单独验证。</li>
+    </ul>
+    <h3>最小验收矩阵</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>场景</th><th>预期</th><th>要防的误判</th></tr></thead>
+        <tbody>
+          <tr><td>工作区内写入</td><td>workspace-write 成功</td><td>基础策略或目录授权接错</td></tr>
+          <tr><td>工作区外写入</td><td>拒绝，并可按配置申请一次性升权</td><td>插件直接走宿主 API 绕过</td></tr>
+          <tr><td>read-only 读取</td><td>仍允许读取</td><td>把只写保护误当读保护</td></tr>
+          <tr><td>网络访问</td><td>不受 SandboxMode 统一约束</td><td>把文件策略误当网络策略</td></tr>
+          <tr><td>后端不可用</td><td>命令失败关闭，不无限制运行</td><td>为了可用性静默降级</td></tr>
+          <tr><td>两个并发 Session</td><td>各自解析自己的工作区与模式</td><td>把策略固定成 Provider 全局状态</td></tr>
+          <tr><td>write/edit 与 shell</td><td>同一调用使用同一策略</td><td>两类工具策略漂移</td></tr>
+          <tr><td>runner 故障与命令被拒</td><td>分别报告</td><td>把 Sandbox 故障当成普通项目错误</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout cyan"><strong>对本文场景的产品建议</strong><br>保留 DSH 现成 Sandbox，默认 <code>workspace-write</code> 用于防误写，确有需要时一次性升权。不要为了“安全名词”再自研跨平台 runner，也不要把它宣传为能抵御恶意代码、读取秘密或控制网络的完整边界。</div>
+  </section>
+
+  <section id="decision">
+    <h2><span class="num">11</span>最终选型与常见误判</h2>
+    <div class="takeaway">
+      <h2>收敛成五句话</h2>
+      <ol>
+        <li>Docker Sandboxes 的价值是 MicroVM 强隔离与完整开发环境的产品化，不是“跨平台必须靠 VM”。</li>
+        <li>使用 MicroVM 不等于自研 VMM；后者只有在现有底层明确阻碍核心体验时才值得评估。</li>
+        <li>容器和 WSL 是 Linux 环境标准化方案，不会免费消除多端适配；不需要 Linux 用户态时可能纯粹增加成本。</li>
+        <li>已有 DSH 基础时，原生多端适配大部分已经存在，重点审计自定义插件、原生依赖和安装升级。</li>
+        <li>DSH Sandbox 是轻量文件效果约束，直接复用即可；它的价值是防误写与统一审批，不是 MicroVM 的等价替代。</li>
+      </ol>
+    </div>
+    <h3>几个容易反复出现的误判</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>误判</th><th>更准确的表述</th></tr></thead>
+        <tbody>
+          <tr><td>“自研 VMM 才能做 MicroVM 产品”</td><td>产品可以复用 Firecracker、Virtualization.framework 等，自己掌握控制面与体验</td></tr>
+          <tr><td>“KVM 就是完整虚拟机产品”</td><td>KVM 是 Linux 虚拟化能力，仍需 VMM 提供机器与设备</td></tr>
+          <tr><td>“容器自动解决跨平台”</td><td>它统一 Linux 用户态，同时新增宿主运行时适配</td></tr>
+          <tr><td>“Electron 没有 VM，所以一定轻”</td><td>仍要评估 Chromium、Node、内置依赖和安装包成本</td></tr>
+          <tr><td>“read-only 防止读取秘密”</td><td>它主要禁止写入，读取通常仍开放</td></tr>
+          <tr><td>“full enforcement 就是完整安全隔离”</td><td>只表示完整实现承诺的文件效果，不覆盖网络、读取和凭据</td></tr>
+          <tr><td>“DSH 所有代码自动被 Sandbox 拦截”</td><td>能力必须走受约束 Provider；自定义插件可直接绕过</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="sources">
+    <h2><span class="num">12</span>资料来源与核对范围</h2>
+    <p>核对时间为 2026-12-09 至 2026-12-10。Docker 部分依据官方产品页、架构/隔离/迁移文档和 VMM 发布文章；DSH 部分依据官方仓库 <code>master</code> 文档与源码地图。调研时 DSH 根包显示 <code>0.2.3-alpha.4</code>，仍处开发者预览，后续接口和支持矩阵可能变化。</p>
+    <p><strong>本文没有独立复现 Docker Sandboxes 或 DSH 的全部运行时行为，也没有进行性能、安装包体积或漏洞测量。</strong>“官方文档明确说明”和“基于既定场景给出的选型建议”已尽量分开；涉及当前支持矩阵的内容，实施前应重新核对固定版本。</p>
+    <h3>Docker 官方资料</h3>
+    <ul class="source-list">
+      <li><a href="https://www.docker.com/products/docker-sandboxes/">Docker Sandboxes 产品页</a> — microVM、私有 Engine、Kits、MCP、Cloud Sandboxes 与产品口径。</li>
+      <li><a href="https://docs.docker.com/ai/sandboxes/architecture/">Docker Sandboxes Architecture</a> — 工作区、virtiofs、网络、凭证、MCP 与生命周期。</li>
+      <li><a href="https://docs.docker.com/ai/sandboxes/security/isolation/">Sandbox isolation</a> — Hypervisor、网络、Engine、工作区和凭证隔离及其例外。</li>
+      <li><a href="https://www.docker.com/blog/why-microvms-the-architecture-behind-docker-sandboxes/">Why MicroVMs: The Architecture Behind Docker Sandboxes</a> — 自研 VMM 与 KVM/HVF/WHP 的官方说明。</li>
+      <li><a href="https://docs.docker.com/ai/sandboxes/cloud/move/">Move a sandbox</a> — 文件系统快照迁移及不迁移的状态。</li>
+      <li><a href="https://docs.docker.com/ai/sandboxes/customize/author/base-images/">Base images for sandbox workloads</a> — Agent 镜像与启动约定。</li>
+    </ul>
+    <h3>DSH 官方仓库资料</h3>
+    <ul class="source-list">
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness">deepseek-ai/deepseek-harness</a> — 项目入口、Web 启动方式与开发者预览声明。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.zh.md">Desktop 说明</a> — Electron 薄壳、Host、内置运行时、环境与桌面行为。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/packaging/README.zh.md">Desktop 打包</a> — 支持目标、签名、公证、安装和发布验证。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/subprocess/subprocess-local/README.zh.md">subprocess-local</a> — PTY/ConPTY、systemd scope、PGID、Windows Job、进程检查与清理。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/.agents/notes/archived/architecture/2026-08-11-pwsh-persistent-pty.zh.md">Windows persistent pwsh 设计记录</a> — Windows 终端、信号、方言与就绪机制。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/sandbox.zh.md">进程沙箱子系统</a> — 模式、逐调用策略、ConfinedArgv、full/partial 与 fail-closed。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/sandbox/sandbox-local/README.zh.md">sandbox-local</a> — runner 链、bwrap、Landlock、Seatbelt 和 Windows ACL 的选择与限制。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/util/bwrap/README.zh.md">Bubblewrap 参数</a> — 只读根、私有 PID、tmpfs、可写绑定与诊断。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/sandbox/sandbox-windows-acl/README.zh.md">Windows ACL Sandbox</a> — Restricted Token、SID、ACL、Low Integrity、临时授权与已知边界。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/sandbox/sandbox-policy/README.zh.md">sandbox-policy</a> — 部署默认值、Session 覆盖、工作区和额外授权。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/.agents/notes/archived/feature/2026-07-14-cross-family-fs-sandbox.zh.md">跨家族文件沙箱设计</a> — 进程内文件围栏、统一策略与升权。</li>
+      <li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/sandbox/sandbox/README.zh.md">Sandbox 服务约定与最小组合</a> — Provider 接口、消费方、升权和故障关闭。</li>
+    </ul>
+    <h3>同库延伸阅读</h3>
+    <ul>
+      <li><a href="../microvm-landscape-and-principles.html">microVM 全景与原理：开源实现源码调研</a></li>
+      <li><a href="../agent-microvm-scheme-tradeoff.html">LLM Agent 应用的 microVM 方案评估：一笔交易</a></li>
+      <li><a href="../agent-sandbox-principles-guide.html">Agent 沙箱入门全景</a></li>
+      <li><a href="agent-loop-context-engineering.html">DSH Agent Loop 的上下文工程</a></li>
+    </ul>
+  </section>
+
+  <div class="next">
+    <span>继续深入 DSH 插件的组合与打包方式</span>
+    <a href="plugin-multi-module-guide.html">DSH 插件多模块指南 →</a>
+  </div>
+</main>
+<footer>
+  <div class="footer-inner"><span>Agent Runtime 与 Sandbox 调研总结</span><span>整理日期：2026-12-10 · 单文件自包含 HTML</span></div>
+</footer>
+</body>
+</html>

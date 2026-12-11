@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>嵌入式与硬件</title>
+<style>
+    :root {
+        --bg: #0f0f12; --surface: #1a1a1f; --surface-hover: #222228;
+        --text: #e8e8ec; --text-secondary: #9ca3af;
+        --accent: #6366f1; --accent-glow: rgba(99, 102, 241, 0.15); --accent-2: #8b5cf6;
+        --border: rgba(255,255,255,0.06);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        background: var(--bg); color: var(--text); line-height: 1.7;
+        -webkit-font-smoothing: antialiased; min-height: 100vh;
+    }
+    .bg-glow { position: fixed; width: 500px; height: 500px; border-radius: 50%;
+        background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+        top: -150px; right: -150px; pointer-events: none; z-index: 0; }
+    .bg-glow-2 { position: fixed; width: 400px; height: 400px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(139, 92, 246, 0.08) 0%, transparent 70%);
+        bottom: -100px; left: -100px; pointer-events: none; z-index: 0; }
+    .container { max-width: 720px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+    .hero { padding: 80px 0 40px; }
+    .hero h1 { font-size: 2.2em; font-weight: 700;
+        background: linear-gradient(135deg, var(--text) 0%, var(--accent) 50%, var(--accent-2) 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+        margin-bottom: 12px; }
+    .hero p { color: var(--text-secondary); font-size: 1.05em; }
+    .back { display: inline-block; margin-top: 24px; color: var(--text-secondary);
+        text-decoration: none; font-size: 0.9em; transition: color 0.2s; }
+    .back:hover { color: var(--accent); }
+    .section-title { font-size: 1.1em; font-weight: 600; color: var(--text-secondary);
+        margin: 48px 0 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+        display: flex; align-items: center; gap: 10px; }
+    .section-title .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .section-title .count { font-size: 0.75em; font-weight: 400; opacity: 0.7; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; padding-bottom: 40px; }
+    .card { display: block; background: var(--surface); border: 1px solid var(--border);
+        border-radius: 12px; padding: 24px 28px; text-decoration: none; color: inherit;
+        transition: all 0.25s ease; position: relative; overflow: hidden; }
+    .card::before { content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%;
+        background: linear-gradient(180deg, var(--accent), var(--accent-2));
+        opacity: 0; transition: opacity 0.25s ease; }
+    .card:hover { background: var(--surface-hover); border-color: rgba(99, 102, 241, 0.2);
+        transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.3); }
+    .card:hover::before { opacity: 1; }
+    .card-title { font-size: 1.1em; font-weight: 600; color: var(--text);
+        margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+    .card-title .arrow { color: var(--accent); opacity: 0; transform: translateX(-4px);
+        transition: all 0.25s ease; font-size: 0.9em; }
+    .card:hover .card-title .arrow { opacity: 1; transform: translateX(0); }
+    .card-desc { color: var(--text-secondary); font-size: 0.9em; }
+    .tag { display: inline-block; font-size: 0.72em; padding: 2px 8px; border-radius: 6px;
+        background: rgba(99, 102, 241, 0.1); color: var(--accent); font-weight: 500; }
+    .cat-num { font-size: 0.72em; padding: 2px 8px; border-radius: 6px; font-weight: 500;
+        background: rgba(255,255,255,0.06); color: var(--text-secondary); }
+    .plain-list { list-style: none; padding-bottom: 40px; }
+    .plain-list li { padding: 14px 4px; border-bottom: 1px solid var(--border); }
+    .plain-list a { color: var(--text); text-decoration: none; font-weight: 500; }
+    .plain-list a:hover { color: var(--accent); }
+    .plain-list .note { color: var(--text-secondary); font-size: 0.85em; margin-left: 10px; }
+    .footer { padding: 30px 0; border-top: 1px solid var(--border); text-align: center;
+        color: var(--text-secondary); font-size: 0.82em; }
+    .footer a { color: var(--accent); text-decoration: none; }
+    @media (max-width: 600px) {
+        .hero { padding: 50px 0 30px; } .hero h1 { font-size: 1.6em; } .card { padding: 18px 22px; }
+    }
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+<div class="bg-glow-2"></div>
+
+<div class="container">
+    <div class="hero">
+        <h1>嵌入式与硬件</h1>
+        <p>ESP32 / M5StickS3 / STM32 / HiSpark 开发实录、语音唤醒、摄像头驱动、仿真与游戏引擎调研</p>
+        <a class="back" href="../index.html">&larr; 返回总览</a>
+    </div>
+    <div class="section-title"><span class="dot" style="background:#f97316"></span> 项目与系列教程 <span class="count">(6)</span></div>
+    <div class="grid">
+        <a class="card" data-date="2026-10-14" href="hi3322-airmouse-feel-good-final.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 3322 空鼠手感终版：陀螺直出架构与延迟大追凶全案</div>
+            <div class="card-desc"><span class="tag">2026-10-14 · 终版（v0.1-feel-good）</span> 用户实测满意 · 陀螺速率直出架构（零姿态计算 CPU 5%：gyro−零偏→τ1ms滤波→静止门→50px/deg）· 三轮滞后追凶（EKF加计观测/motionless导航级冻结5°/s迟滞/SLE连接参数）· 延迟测量尺子量化bug自纠（聚合打印0~1s误差伪装成链路延迟）· SLE连接参数正确姿势（SET_DEFAULT破坏PAIR踩坑→双端runtime set/update, slot单位）· 200Hz翻车（EKF double软浮点超预算）· 定稿参数总表 + 七条坑史速查 + 补丁集仓库三线模型</div>
+        </a>
+        <a class="card" data-date="2026-10-14" href="hi3322-airmouse-complete-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 3322 空鼠调通实录与完全指南：代码全解·调参手册·复现流程</div>
+            <div class="card-desc"><span class="tag">2026-10-14 · 终态文档</span> M4 端到端调通：开机全自动连接（AT钩子引导+FSM）· USB HID（借keyboard复合描述符）· 拔插dongle自动重连 · 手感调优五步史（轴映射实测校正→灵敏度200→无确认写砍110ms延迟→EKF低通0.5治滞后）· 六文件改动全解（每处为什么）· 调参旋钮表（增益/死区/轴方向/滤波系数位置）· 编译烧录日常操作卡 · Mac环境从零搭建 · 已知问题与roadmap</div>
+        </a>
+        <a class="card" data-date="2026-10-13" href="hi3322-airmouse-vertical-slice.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 3322 空鼠垂直切片实录：从星闪链路到 IMU→EKF→鼠标流</div>
+            <div class="card-desc"><span class="tag">2026-10-13 · 实录+复现配方</span> 一天打穿 M0-M3：SLE 2.0↔1.0 互通实锤（"hello server" 双侧确认）· 100Hz 挂死根因结案（uuid 时序 bug+确认事件积压，反汇编定案，流控修复后 7 分钟零挂）· ICM20948 接线（J1901 排针官方核对版）到 whoami=0xEA · quat-zupt-ekf C99 上板：转板子姿态实时跟踪、1294 个真姿态鼠标包零失败 · 全链复现配方（编译/DFU 零断电烧录/oneshot 测试序列/判据/八条坑史）</div>
+        </a>
+        <a class="card" data-date="2026-10-12" href="hi3322-sle-dongle-link-verification.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> Hi3322 ↔ EB21duino 星闪链路验证：源码级实锤与唯一悬案</div>
+            <div class="card-desc"><span class="tag">2026-10-12 · 调研实锤</span> 商单技术路线（3322 替换 HH-M03 做鼠标端）逐环验证 · 3322 端 SLE Central/SSAP Client 全 API 链源码行号实锤（config.py:470 已编入出厂固件，AT 命令零代码可测，750000 波特率）· 确定性四级分级（跑通&gt;源码&gt;文档&gt;网文）· 网页级误判翻车记录（CP210x 乌龙）防再犯 · 唯一悬案：SLE 2.0↔1.0 空口互通的上板判据与兜底预案</div>
+        </a>
+        <a class="card" data-date="2026-10-12" href="hh-m03-bs21e-complete-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> HH-M03（BS21E 星闪模组）完全攻略：引脚、烧录与 SLE 启动</div>
+            <div class="card-desc"><span class="tag">2026-10-12 · 完全攻略</span> 润和 BS21E 鼠标端 · 39针引脚表（I2C0=25/26、QDEC=29/30、LED=IO31、无nRESET引出）· 复位按键之谜（疑似没接，只拔插重启）· 烧录终局方案：猎手脚本盯端口+拔插抢flashboot窗口 · loader常驻下载模式续烧技巧 · SLE起不来的根因=protocol/Kconfig的choice空转（SUPPORT_SLE_PERIPHERAL）</div>
+        </a>
+        <a class="card" data-date="2026-10-12" href="eb21duino-complete-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> EB21duino（BS21 星闪）完全攻略：硬件档案、烧录配方与排错</div>
+            <div class="card-desc"><span class="tag">2026-10-12 · 完全攻略</span> 利尔达 BS21 星闪 dongle 板 · 三重陷阱破案（RST_KEY 无效 + 手册删串口烧录章 + USB 口没插线 = 乌龙"变砖"）· 已验证烧录配方：hsflash 挂 COM10 + 拔插功耗跳帽触发 · 冷启动横幅抓取神器 · 出厂 SLE_MOUSE 固件尸检 · 排错速查表</div>
+        </a>
+        <a class="card" data-date="2026-10-11" href="airmouse-esp32s3/index.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> AirMouse —— ESP32-S3 无线空中鼠标：算法原理与实录</div>
+            <div class="card-desc"><span class="tag">2026-10-11 · 完整实录</span> 双板 ESP-NOW 链路 · Madgwick 六轴姿态融合 · 无限积分指针与空气墙剖析（影子模型钳制 + OS 光标偏移）· 八坑编年史 · v0.2.6 灵敏度旋钮（增量编码器 1kHz 正交解码、旋一格 fovH±2°、停转自动 NVS 保存）· 附核心代码 14 文件</div>
+        </a>
+        <a class="card" data-date="2026-10-12" href="airmouse-esp32s3/attitude-anchored-cursor-control.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 姿态锚定式光标控制 · 设计研究（AirMouse 姊妹篇，无代码）</div>
+            <div class="card-desc"><span class="tag">2026-10-12 · 设计方案</span> 用姿态偏差直接驱动光标替换无限积分：走廊式混合映射（内区位置控制零漂回中 + 软墙压缩 + 边缘带锚点追赶=速率续航）· 锚点管理状态机（手动回中/自动重锚/离合，否决两种"智能回中"）· 滤波器选型（Madgwick 无零偏态缺口 → Mahony E+I / 7态EKF）· ICM-20948 磁门控降级阶梯（9轴→6轴→应急）· 误差预算（噪声取代漂移成为主导）· ISO 9241-9 验证用例 · 静止判据吸取 WitMotion 匀速误判教训</div>
+        </a>
+        <a class="card" data-date="2026-10-10" href="stm32g431-jy901-gun-pointer.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> STM32G431 空中枪指针全记录：JY901L 指向鼠标、HID 与姿态算法踩坑史</div>
+            <div class="card-desc"><span class="tag">2026-10-10 · 完整实录</span> Keil→GCC 工具链 · 无示波器 I2C 电气诊断（上拉下拉试探法）· ICM-20948 三算法融合失败教训（B 级芯片 21dps 零偏）· JY901L 寄存器全表与校准流程 · 绝对映射闭环算法 + 离合无限旋转 + 万向节锁极点保护 · 静止 60s 零漂移实测</div>
+        </a>
+        <a class="card" data-date="2026-10-02" href="imu-array-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> IMU 阵列调研：32 颗 MEMS 叠加的 √N 降噪与真正的难点</div>
+            <div class="card-desc"><span class="tag">2026-10-02 · 传感器阵列</span> will127534/IMU_Array 深度拆解 — SPI 广播写/并行读拓扑 · FPGA 0xB0 总线嗅探 · CLKIN 同源时间戳与 GPSDO 时钟链 · 四旋转布局抵消轴向差 · Allan 方差的诚实负结果（共模地板）</div>
+        </a>
+        <a class="card" data-date="2026-09-23" href="pixar-lamp/pixar-lamp-feasibility.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> Pixar 台灯机器人：跳跃可行性方案 v1</div>
+            <div class="card-desc"><span class="tag">2026-09-23 · 机器人动力学</span> 复刻 Luxo Jr.：1.29kg 底盘+双连杆+灯头 · 自研平面多体仿真（能量/动量守恒验证）· CEM 策略搜索原地跳/连续跳/翻身跳 · DM-J4310 关节选型 · Isaac Lab PPO 训练方案</div>
+        </a>
+        <a class="card" data-date="2026-09-19" href="magic-wand/index.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> Lumos 魔杖玩具 Demo 方案</div>
+            <div class="card-desc"><span class="tag">2026-09-19 · 方案设计</span> 唤醒词点灯 · IMU 手势施法 · ESP-NOW 远程控灯 — M5StickS3 + AMOLED 板零新增硬件 · 状态机/无线协议/里程碑/风险全拍板 · 自研唤醒词引擎已落地（见教程）</div>
+        </a>
+        <a class="card" data-date="2026-09-19" href="esp32-wakenet-diy-tutorial.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> ESP32 语音唤醒完全教程：WakeNet 与自研复刻</div>
+            <div class="card-desc"><span class="tag">教程</span> 官方 ESP-SR 用法 + 自研 33KB int8 唤醒词引擎全链路 — say 合成数据、类平衡训练、QAT 量化、C 运行时对拍与上板集成，附踩坑速查</div>
+        </a>
+        <a class="card" data-date="2026-09-20" href="stm32h743-openmv-camera/index.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> STM32H743 摄像头驱动完全教程：WeAct OpenMV Plus 从零到取景上屏</div>
+            <div class="card-desc"><span class="tag">2026-09-20 · 完整教程</span> 原理图逆向出引脚表 · macOS GCC+OpenOCD 工具链 · OV5640 自动识别 · DCMI 采集与 ST7735 显示 · 五个大坑复盘（找不到Camera/黑屏A·B对照/红蓝反字节相位/暗光曝光余量/IR极性）· 无示波器远程验证方法学 · 10 章含完整代码路径</div>
+        </a>
+        <a class="card" data-date="2026-09-19" href="hispark-hi3322/fbb-cli-mac-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> HiDiTing fbb CLI 调研：Agent 友好设计与 Mac 部署可行性</div>
+            <div class="card-desc"><span class="tag">2026-09-18 · 调研报告</span> 官方一站式 CLI 能力全景 · JSON 契约与 gdb agent 模式 · 毕昇 26.08.1 起支持 Apple Silicon · 旧克隆坑位与完整部署步骤</div>
+        </a>
+        <a class="card" data-date="2026-09-10" href="hispark-cv610/mac-development-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> CV610 Mac 开发教程：编译、串口部署与烧录</div>
+            <div class="card-desc"><span class="tag">2026-09-10 · 操作教程</span> 拉取官方镜像 → ARM 编译 → 串口校验上传 → Music 触屏实战 · NPU 更新与回滚 · 附小工具源码包</div>
+        </a>
+        <a class="card" data-date="2026-09-09" href="hispark-cv610/session-2026-09-09.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> CV610 开发实录：从 Mac 编译到 NPU 实时检测</div>
+            <div class="card-desc"><span class="tag">2026-09-09 · 实板验证</span> Docker 编译 · 串口与 LVGL 触摸 · Agent 方案取舍 · 摄像头排障 · NPU 检测与复现手册</div>
+        </a>
+    </div>
+    <div class="section-title"><span class="dot" style="background:#f97316"></span> 开发实录与调研 <span class="count">(12)</span></div>
+    <div class="grid">
+        <a class="card" data-date="2026-11-25" href="pico-rotary-encoder-led-dimmer.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> Pico + 微雪旋转编码器调光实录 — 查表解码 · 轮询替代中断 · CMSIS-DAP 烧录 · DAPLink 在线诊断</div>
+            <div class="card-desc"><span class="tag">2026-11-25 · 开发实录</span> 顺时针变亮 / 逆时针变暗 / 按一下闪 5 下 · 全正交查表每格 4 计数 · attachInterrupt 在 arduino:mbed_rp2040 上手拧丢一半脉冲改 100µs 轮询 · 平方亮度曲线解决"拧了没感觉" · Arduino 自带 OpenOCD 没有 cmsis-dap 和 RP2040 支持改用 ESP32 包的 openocd-esp32 · 不暂停 CPU 的只读诊断 + 内部下拉电学测试 + 调试器注入正交脉冲 · 十个坑逐条复盘</div>
+        </a>
+        <a class="card" data-date="2026-10-23" href="dual-gyro-differencing.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 双陀螺相减：刚性冗余里的零偏可观测性</div>
+            <div class="card-desc"><span class="tag">2026-10-23 · 概念深潜</span> 由 ATOM-IMU（BMI088+BMI270）引出 — 差值通道 ω 代数消失，零偏之差运动中连续可观 · 和差几何：Δb 实时可见、Σb 需静止锚定+地球自转 15·sinφ 补偿（北京 9.7°/h 比指标还大）· 降噪反账：反方差加权仅 0.42→0.38°/√h（BMI088 噪声是 BMI270 两倍，平均是伪卖点）· 工程四坑定量：失准 1°@100dps 淹没信号 600 倍、FSYNC 10µs×1000dps²、温漂 0.015dps/K=54°/h·K、恒温 45°C 单向加热 · χ² 故障检测 · 双通道蓝图伪代码 · 四路线家族图谱（9 轴 AHRS / 双陀螺 / N 阵列）</div>
+        </a>
+        <a class="card" data-date="2026-10-22" href="kws-sliding-window-demo.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 流式语音唤醒：滑动窗口原理交互动画</div>
+            <div class="card-desc"><span class="tag">2026-10-22 · 可交互动画</span> KWS 运行时机制动画：波形→分帧→特征 FIFO→概率曲线四泳道时间对齐 · 可暂停/0.5× 慢放/10ms 步进看窗口一格一格滑 · 判决四件套（阈值 0.8+连续 3 拍+上升沿+冷却）真实仿真：t≈2.2s 触发、t≈5.1s 噪声尖峰被滤 · 配套自研 wakenet 教程</div>
+        </a>
+        <a class="card" data-date="2026-10-22" href="kws-sliding-window-explained.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 语音唤醒滑窗图解：9 帧静态画面看懂动态过程</div>
+            <div class="card-desc"><span class="tag">2026-10-22 · 静态图解</span> 同一时间轴 7 帧胶片：1 秒窗口逐帧右滑、FIFO 换血、概率 0.05→0.85→触发→冷却 · 对照帧讲透「连续 k 拍」为何能滤噪声尖峰 · 三层滑窗标尺 + 判决状态机 · 数值与动画版同源</div>
+        </a>
+        <a class="card" data-date="2026-10-22" href="cactus-needle-mcu-port-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 把 Cactus（Needle/Whistle）塞进 STM32H743？引擎移植调研</div>
+            <div class="card-desc"><span class="tag">2026-10-22 · 移植调研</span> 引擎真相：闭源 &lt;1MB×13 平台（连静态库带头文件都发）但无裸机 Cortex-M · .cact 容器格式全开放（CQ2 2.125bit/权重）+ 官方移植验收合同 + 社区 needle-rs 起点 · H743 实测账：一次工具调用 5~30s——炫技可以当大脑不行 · 零移植好棋：Luckfox Lyra/Radxa（官方 linux-armv7）· 行动清单 P0~P4</div>
+        </a>
+        <a class="card" data-date="2026-10-20" href="ai-pcb-tools-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> AI 画 PCB 开源工具链调研：自带模型 + 可导 KiCad 的现实路线</div>
+            <div class="card-desc"><span class="tag">2026-10-20 · 工具调研</span> Flux/Protoflow/Quilter 出局理由（锁模型即商业护城河）· 主推组合链：circuit-synth（Python 直出原生 .kicad 工程）+ kicad-mcp-pro/kicad-happy（任何自带 Agent 经 MCP 操控 KiCad，1.5k★）+ freerouting 自动布线 + kicad-cli DRC 闭环 · tscircuit/atopile 备选 · 全 MIT 开源免费 · 边界诚实：AI 全自动布局开源界尚无等价物，AI 管原理图与审查、人管布局</div>
+        </a>
+        <a class="card" data-date="2026-10-20" href="imu-attitude-fusion-architecture-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> IMU 姿态融合工程指南：Madgwick、EKF 与场景化选型</div>
+            <div class="card-desc"><span class="tag">2026-10-20 · 架构选型</span> 串联 Madgwick→EKF 为何不划算（信息重复 / 延迟叠加 / Jensen 同源证明）· 单 ES-EKF / 快慢分工 / 并行监督 / 固定滞后四条路线 · 无人机 / 机器人 / 空鼠 / 手柄的 IMU·MCU·算法·延迟矩阵 · 延迟预算与落地检查清单 · GitHub 代码与论文链接</div>
+        </a>
+        <a class="card" data-date="2026-10-12" href="airmouse-esp32s3/wireless-link-selection.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 空鼠无线链路选型：BLE、星闪与 1kHz 的距离（AirMouse 姊妹篇）</div>
+            <div class="card-desc"><span class="tag">2026-10-12 · 选型研究</span> ESP-NOW 出局（射频无休眠调度→烫）后的三条路 · BLE 硬数学（CI 7.5ms 下限 → 133Hz 保底/~250Hz 上限，1kHz 正式关闭）· 市售蓝牙鼠标实测全在 66-125Hz 而你感觉没问题的人因解释（JND≈20ms/指针积分/游戏降采样）· 不烫的物理账（0.5-3mA vs ESP-NOW 几十 mA，差 50-100 倍）· 星闪 SLE 买到什么（12Mbps 过剩三数量级、真商品是 1kHz+2-6ms=私有 2.4G 游戏档、功耗与报文率同曲线）· 双芯片 vs BS21E 单芯片架构分叉（关键未知：应用核 FPU）· 链路定位图+决策矩阵 · 全系统预算两核&lt;15%（EKF float &lt;1%，I2C 才是真瓶颈）· 结论：商单=BLE 单板，性能档=星闪+dongle，留根 USB-C 兜底</div>
+        </a>
+        <a class="card" data-date="2026-10-12" href="witmotion-jy901-host-algorithms.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> WitMotion 上位机算法逆向：JY901 九轴姿态 EKF · 振动 · 磁标定全套实现</div>
+            <div class="card-desc"><span class="tag">2026-10-12 · 逆向研究</span> macOS 上拆 Windows 上位机（.NET 无混淆，ILSpy 全量反编译）· SinsEKF7.Core.dll = 7 状态全量 EKF（四元数+速度），ZUPT 四档自适应 R、磁航向一维观测、三级静止检测、静止分窗零偏、安装矩阵自标定 · 谱系锁定 PX4 早期 7 态 EKF · 挖出匀速旋转被误判静止的严重缺陷（yaw 冻结+零偏污染）· 附振动三模式算法族（Simulink 积分链/1024 点 FFT/20 项特征/0.25x–6x 倍频段）与 15 态 EKF 实时磁标定接口 · dotnet10 直接跑原厂 DLL 做黑盒差分：Python 复刻逐拍等价（5e-15）+ C99 移植（3.8e-10~3.2e-8，可直接进固件）· 固件考古：三层芯片双层架构（模块 MCU 姿态=正主，PC EKF=位移），评估板 hex=STM32F1 人格桥接固件（基因检测零命中，连 π/180 都没有），OTA 镜像=ESP8266 WiFi 桥，模块主 MCU 固件不随软件分发</div>
+        </a>
+        <a class="card" data-date="2026-10-08" href="weact-stm32h723-macos-dev-log.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> WeAct MiniSTM32H723 macOS 开发实录：GCC 工具链自救到 ST7735 五特效 Demo</div>
+            <div class="card-desc"><span class="tag">2026-10-08 · 开发实录</span> brew arm-none-eabi-gcc 无 newlib 死路 → Arm 官方工具链 pkgutil 免 sudo 解包 · openocd 转储 1MB 原厂固件备份 · Keil 例程转 Makefile · 逆向 BSP 关键事实（TFT96 宏藏 uvprojx · 背光 TIM1_CH2N）· 五特效 Demo · 附 H723 芯片特性全表、RTOS 注意细节（Cache×DMA/DTCM/时基/优先级）、十一类项目方向调研</div>
+        </a>
+        <a class="card" data-date="2026-10-08" href="pathfinding-visualizer.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 寻路算法可视化：BFS / Dijkstra / A* 动画对撞</div>
+            <div class="card-desc"><span class="tag">2026-10-08 · 可视化 Demo</span> 三算法同场对撞看搜索差异 — BFS 朴素扩散 / Dijkstra 代价敏感 / A* 曼哈顿启发式定向 · 迷宫场景动画 · 为什么机器人都在用 A*</div>
+        </a>
+        <a class="card" data-date="2026-10-08" href="uav-gyro-denoising-dilated-cnn.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 无人机神经网络三篇 · 一：学出来的陀螺滤波器（膨胀卷积去噪）</div>
+            <div class="card-desc"><span class="tag">2026-10-08 · 论文精读</span> arXiv:2002.10718（RA-L 2020）纯惯性航姿推算 — 5 层膨胀卷积 77k 参数回归陀螺修正量 · SO(3) 增量式 Huber 损失 · 感受野阶梯精确复算 · 8 分钟数据 5 分钟训练 · AOE 66°→2.1° 逼平 VIO</div>
+        </a>
+        <a class="card" data-date="2026-10-08" href="uav-tinygc-net-gyro-calibration.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 无人机神经网络三篇 · 二：TinyGC-Net，222 个参数的陀螺标定去噪网</div>
+            <div class="card-desc"><span class="tag">2026-10-08 · 论文精读</span> arXiv:2403.02618（上交 2024）标定子网=写成卷积的矩阵乘法（27 参数）+ 三轴独立去噪（195 参数）· 只需段端点参考姿态的手动转台采集协议 · STM32 实测 51.45°→0.15° 超 PSO</div>
+        </a>
+        <a class="card" data-date="2026-10-08" href="uav-neuroflight-nn-firmware.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 无人机神经网络三篇 · 三：Neuroflight，跑在飞控固件里的神经网络</div>
+            <div class="card-desc"><span class="tag">2026-10-08 · 论文精读</span> arXiv:1901.06553（BU 2019）首个开源神经飞控固件 — Betaflight 里删掉 PID+混控换 1344 权重 NN · GYMFC-V1.5 三刀（状态/任务/奖励工程）· tfcompile AOT 上 Cortex-M7 · 2kHz 控制环实测特技飞行</div>
+        <a class="card" data-date="2026-10-07" href="xiao-nrf52840-147-touch-display-dev-log.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> XIAO 1.47" 触控屏（nRF52840）开发实录：从环境搭建到流沙上板</div>
+            <div class="card-desc"><span class="tag">2026-10-07 · 开发实录</span> arduino-cli 全流程 — GitHub 被墙下镜像 16 线程分段拉 153MB 工具链入 staging（MD5 比对）· Seeed_GFX2 模板化 Board/Config 初始化 · DFU 烧录端口 COM4→COM5 跳变 · TinyUSB CDC 必须 pyserial dtr=True 才出数据 · 触控画板/板载自检/电子流沙三连验证 · 电池 ÷3.004 分压与双峰毛刺</div>
+</a>
+        </a>
+        <a class="card" data-date="2026-10-07" href="uav-tailsitter-notch-filter-control.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 无人机滤波控制三篇 · 一：尾座机的 14Hz 共振与陷波滤波</div>
+            <div class="card-desc"><span class="tag">2026-10-07 · 论文精读</span> arXiv:1903.06393（HKU）碳纤维尾座机无舵面全姿态控制 — chirp 扫频辨识五件套频域模型 · 14Hz 柔性模态陷波器挖峰（带宽 4→6.8Hz，+70%）· 回路整形 PID 与复算伯德图 · 前馈+反馈高度控制 · 平飞功耗仅悬停 1/4</div>
+        </a>
+        <a class="card" data-date="2026-10-07" href="uav-throw-recovery-rls-indi.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 无人机滤波控制三篇 · 二：一次抛飞，450ms 认清自己（RLS+INDI）</div>
+            <div class="card-desc"><span class="tag">2026-10-07 · 论文精读</span> arXiv:2406.11723（TU Delft）未知四旋翼空中自辨识 — 增量模型二项式线性化 · RLS 递推最小二乘 52 参数 · 陀螺饱和安全激励序列 · INDI/NDI 三层级控制 · 实机 57 次抛飞全部稳住</div>
+        </a>
+        <a class="card" data-date="2026-10-07" href="uav-indi-hinf-gain-scheduling.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 无人机滤波控制三篇 · 三：INDI 四旋翼的 H∞ 鲁棒外环与增益调度</div>
+            <div class="card-desc"><span class="tag">2026-10-07 · 论文精读</span> arXiv:2605.05483（TU Delft 2026）辨识误差显式建模（效能 ±20%/τ ±40%，LFT+乘性包络）· 信号式 H∞ 协同设计 · 30 点增益调度表 · disk margin 直接约束 · 实机参数偏差 2.3× 超假设仍可控</div>
+        </a>
+        <a class="card" data-date="2026-09-24" href="foc-joint-driver-drv8316-design.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 机器人关节 FOC 驱动板设计：STM32G431 + DRV8316（GIM3505-8）</div>
+            <div class="card-desc"><span class="tag">2026-09-24 · 硬件设计</span> 面向 SteadyWin GIM3505-8 的极简关节驱动：DRV8316 单片集成三相桥 + 内部电流采样（无需分流电阻/INA240）+ 完整 BOM/控制参数/PCB 布局要点</div>
+        </a>
+        <a class="card" data-date="2026-09-23" href="foc-stm32g431-joint-driver-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> FOC 算法落地 STM32G431：机器人关节驱动从原理到代码架构</div>
+            <div class="card-desc"><span class="tag">2026-09-23 · 技术报告</span> 电磁学四基石前置（电流生磁·叉积力矩·反电动势·RL 模型）· 原理一页纸（三坐标系·直流电机类比）· Clarke/Park/PI/SVPWM 公式速讲（MathJax 渲染·min-max 注入免扇区）· G431 硬件对号入座（TIM1 谷底硬件触发双 ADC·运放 PGA 内部走线·CORDIC 一次出 sin+cos·FMAC·比较器 BRK）· 20kHz 周期预算表（≈350/8500 cycles）· 三层代码架构与上电状态机·CubeMX 配置清单·整定顺序与七坑速查（CCM 不通 DMA·θ/π 定点·float 而非 double）</div>
+        </a>
+        <a class="card" data-date="2026-09-22" href="afe-open-source-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 开源 AFE 调研：嵌入式音频前端</div>
+            <div class="card-desc"><span class="tag">2026-09-22 · 调研</span> speexdsp（BSD·Arduino 直装）/ WebRTC NS·VAD / RNNoise / esp-nn 对比与分阶段拍板 — 传统算法档全部真开源，esp-sr 的 WebRTC 模式本质是闭源壳里的开源算法</div>
+        </a>
+        <a class="card" data-date="2026-09-22" href="weact-esp32s3a-dev-setup.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> WeAct ESP32-S3-A 开发实录：从仓库考古到按键点灯</div>
+            <div class="card-desc"><span class="tag">2026-09-22 · 实板验证</span> WROOM-1 资料仓库全景 · 原理图 PDF 逆向出 USER=GPIO45 / RGB=GPIO48 · esptool 判型 N16R8 · CH343 COM 口烧录八连败根因（电脑→芯片单向大块数据损坏，方向×包大小分诊法）· 原生 USB 口 3 秒一把过 · 按键换色 Demo 全代码</div>
+        </a>
+        <a class="card" data-date="2026-09-22" href="esp-mosaico-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> ESP-Mosaico 调研：乐鑫 ESP32-S31 磁吸拼接开发套件</div>
+            <div class="card-desc"><span class="tag">2026-09-22 · 调研报告</span> 新芯片 S31 实勘（RISC-V 双核·Wi-Fi 6·PRELIMINARY v0.5）· CoreBoard+BaseBoard 硬件全景与引脚速查 · 双磁力计磁吸拼接 + EEPROM 模块槽 · esp-mosaico 组织四仓库（BSP 9 组件 17 例程/Vibe/Claw）· ¥379 淘宝限量 · 对讲机/AMOLED/语音玩具抄作业指南</div>
+        </a>
+        <a class="card" data-date="2026-09-22" href="micropixel-gravity-balls-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> MicroPixel gravity-balls 拆解：MCU 上的三维小球 Demo</div>
+            <div class="card-desc"><span class="tag">2026-09-22 · 调研报告</span> 138 行物理 + 890 行渲染的教科书实现 — 加速度计取反即盒内重力（不做姿态融合）· INDEX8 预光照球体图集 × 24 行调色板 · 加法光晕先画不透明球后画 · 三缓冲脏矩形 · 240Hz 固定步长丢弃不追赶 · 显示记录架构与 Host/Guest 分工全图</div>
+        </a>
+        <a class="card" data-date="2026-09-10" href="esp32-s3-amoled-liquid-development.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> ESP32-S3 AMOLED 白色液体：开发与烧录实录</div>
+            <div class="card-desc"><span class="tag">嵌入式开发</span> Mac 与 SSD 上的 ESP-IDF 环境、完整固件备份、IMU 液体模拟、空洞与阻尼修复、双核优化及烧录恢复</div>
+        </a>
+        <a class="card" data-date="2026-09-16" href="m5sticks3-demo-flashing-setup.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> M5StickS3 Demo 刷机路线：从官网调研到 Mic_FFT 上板</div>
+            <div class="card-desc"><span class="tag">嵌入式开发</span> 开发方式定型 arduino-cli — 官方 Mic_FFT 例程编译烧录实录、FQBN 参数表、USB 掉线排查与社区 Demo 清单</div>
+        </a>
+        <a class="card" data-date="2026-09-21" href="m5sticks3-dev-and-community-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> M5StickS3 开发与烧录调研</div>
+            <div class="card-desc"><span class="tag">开发实录</span> arduino-cli 工作流 + 社区固件（AirMouse）调研</div>
+        </a>
+        <a class="card" data-date="2026-08-17" href="m5sticks3-ir-controller-guide.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> M5StickS3 红外开发完全教程</div>
+            <div class="card-desc"><span class="tag">教程</span> 从零把 StickS3 做成空调遥控器 — 环境搭建、方案选型、生成帧/学习回放、避坑清单</div>
+        </a>
+        <a class="card" data-date="2026-08-17" href="m5sticks3-ir-remote-debug.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> M5StickS3 红外遥控器排障实录</div>
+            <div class="card-desc"><span class="tag">硬件调试</span> 从&quot;能录不能发&quot;到稳定控制空调 — 4 个真 bug + 硬件特性 + 可复用排查方法论</div>
+        </a>
+        <a class="card" data-date="2026-09-16" href="espnow-intercom-sticks3-amoled-plan.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> ESP-NOW 双机对讲方案：M5StickS3 × AMOLED 触摸屏</div>
+            <div class="card-desc"><span class="tag">方案设计</span> 两板同款 ES8311 音频链路 — Push-to-Talk 交互、回声治理与抢占仲裁、ADPCM 音频管线、协议帧设计与里程碑（未含代码）</div>
+        </a>
+        <a class="card" data-date="2026-09-21" href="sticks3-amoled-espnow-intercom-design.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> 双板 ESP-NOW 对讲机：需求与技术设计</div>
+            <div class="card-desc"><span class="tag">方案设计</span> StickS3 × AMOLED-1.8 双板对讲 — 需求、链路选型与完整技术设计</div>
+        </a>
+        <a class="card" data-date="2026-09-21" href="hi3322-diting-env-setup.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> Hi3322 谛听开发板环境搭建记录</div>
+            <div class="card-desc"><span class="tag">嵌入式</span> Mac 上 Docker 编译海思谛听固件 — 方案选型、踩坑、磁盘占用清算与回收命令</div>
+        </a>
+        <a class="card" data-date="2026-09-19" href="renode-research.html">
+            <div class="card-title"><span class="arrow">&rarr;</span> Renode 调研：嵌入式全系统仿真器</div>
+            <div class="card-desc"><span class="tag">仿真调研</span> 工具能力全面评估 — 结论：优秀但 ESP32-S3 不可用，espressif/qemu 为替代方案</div>
+        </a>
+    </div>
+
+    <div class="footer">托管于 <a href="https://github.com/APX103/note">GitHub - APX103/note</a></div>
+</div>
+
+<script>
+// 分区计数自动重算：以各 section 网格内实际卡片数为准
+document.querySelectorAll('.section-title').forEach(function (t) {
+    var g = t.nextElementSibling;
+    if (!g || !g.classList.contains('grid')) return;
+    var c = t.querySelector('.count');
+    if (c) c.textContent = '(' + g.querySelectorAll('a.card').length + ')';
+});
+</script>
+</body>
+</html>
